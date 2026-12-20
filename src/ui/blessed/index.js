@@ -11,6 +11,7 @@ import { showCompletionScreen } from './screens/CompletionScreen.js';
 import { showErrorScreen } from './screens/ErrorScreen.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
 import { runPreflightChecks } from '../../utils/preflight.js';
+import { backupExisting, restoreBackup, discardBackup } from '../../utils/safeOverwrite.js';
 import { generateFrontend } from '../../generators/frontend.js';
 import { generateBackend } from '../../generators/backend.js';
 import fs from 'fs-extra';
@@ -106,6 +107,7 @@ async function runGeneration(selections, options = {}) {
   const projectPath = path.join(process.cwd(), projectName);
   let projectCreatedByRun = false;
   let projectExistedBeforeRun = false;
+  let backupPath = null;
 
   try {
     const { normalized } = normalizeStackSelection({
@@ -151,8 +153,8 @@ async function runGeneration(selections, options = {}) {
       if (!overwriteConfirmed) {
         throw new Error(`Directory '${projectName}' already exists! Please choose a different name.`);
       }
-      progressUI.addLog('Removing existing directory (overwrite confirmed)...', 'warning', 'frontend');
-      await fs.remove(projectPath);
+      progressUI.addLog('Moving existing folder aside (restored if anything fails)...', 'warning', 'frontend');
+      backupPath = await backupExisting(projectPath);
     }
 
     // Create project directory
@@ -224,7 +226,12 @@ async function runGeneration(selections, options = {}) {
     progressUI.addLog('Finishing up...', 'info', 'backend');
     progressUI.updateStep('backendStatus', 'done');
 
-    // Success!
+    // Success: the old folder is no longer needed
+    if (backupPath) {
+      await discardBackup(backupPath);
+      backupPath = null;
+    }
+
     progressUI.addLog('', 'info', 'frontend');
     progressUI.addLog('Project created successfully!', 'success', 'frontend');
 
@@ -249,7 +256,14 @@ async function runGeneration(selections, options = {}) {
 
   } catch (err) {
     // Cleanup on failure
-    if (projectCreatedByRun && await fs.pathExists(projectPath)) {
+    if (backupPath) {
+      try {
+        await restoreBackup(projectPath, backupPath);
+        progressUI.addLog('Restored your original folder', 'info', 'frontend');
+      } catch (restoreErr) {
+        progressUI.addLog(`Could not restore original folder (saved at ${backupPath}): ${restoreErr.message}`, 'warning', 'frontend');
+      }
+    } else if (projectCreatedByRun && await fs.pathExists(projectPath)) {
       progressUI.addLog('Cleaning up failed project...', 'warning', 'frontend');
       try {
         await fs.remove(projectPath);

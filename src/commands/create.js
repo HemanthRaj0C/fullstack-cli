@@ -24,6 +24,7 @@ import {
   normalizeStackSelection
 } from '../utils/stack.js';
 import { runPreflightChecks } from '../utils/preflight.js';
+import { backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
 
 // ─── Theme constants ─────────────────────────────────────────
 const ICONS = {
@@ -63,7 +64,8 @@ function stepResult(label, detail = '') {
 export async function createProject(projectName, options = {}) {
   let projectPath;
   let projectCreated = false;
-  let projectExistedBefore = false;
+  let overwriteConfirmed = false;
+  let backupPath = null;
 
   try {
     // ─── Step 1: Gather info ───────────────────────────────
@@ -120,7 +122,6 @@ export async function createProject(projectName, options = {}) {
     projectPath = path.join(process.cwd(), providedProjectName);
     
     if (await fs.pathExists(projectPath)) {
-      projectExistedBefore = true;
 
       let overwrite = false;
       if (typeof options.overwrite === 'boolean') {
@@ -143,7 +144,9 @@ export async function createProject(projectName, options = {}) {
         abortError.code = 'ABORTED';
         throw abortError;
       }
-      await fs.remove(projectPath);
+      // Nothing is deleted yet: the folder is moved aside after preflight,
+      // and only removed once generation succeeds.
+      overwriteConfirmed = true;
     }
     
     // Now prompt for the stack choices
@@ -257,8 +260,12 @@ export async function createProject(projectName, options = {}) {
     await runPreflightChecks(answers);
     stepResult('Preflight', 'required tools detected');
 
+    // Move the existing folder aside (restored automatically on failure or Ctrl+C)
+    if (overwriteConfirmed) {
+      backupPath = await backupExisting(projectPath);
+    }
+
     // Create project directory
-    // Note: Directory overwrite check is now handled right after projectName prompt at the start.
     await fs.ensureDir(projectPath);
     projectCreated = true;
     stepResult('Project Directory', answers.projectName);
@@ -286,12 +293,20 @@ export async function createProject(projectName, options = {}) {
     // ─── Step 7: Git ───────────────────────────────────────
     await initializeGit(projectPath);
 
+    // Generation succeeded: the old folder is no longer needed
+    if (backupPath) {
+      await discardBackup(backupPath);
+      backupPath = null;
+    }
+
     // ─── Step 8: Success ───────────────────────────────────
     console.log(); // Empty line before success message
     showSuccessMessage(answers);
 
   } catch (error) {
-    if (projectCreated && projectPath && !projectExistedBefore) {
+    if (backupPath) {
+      await restoreOriginalProject(projectPath, backupPath);
+    } else if (projectCreated && projectPath) {
       await cleanupFailedProject(projectPath);
     }
 
@@ -316,6 +331,15 @@ export async function createProject(projectName, options = {}) {
     restoreTerminalState();
 
     process.exit(1);
+  }
+}
+
+async function restoreOriginalProject(projectPath, backupPath) {
+  try {
+    await restoreBackup(projectPath, backupPath);
+    console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim('Restored your original folder.')}`);
+  } catch (error) {
+    console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim(`Could not restore your original folder: ${error.message}. It is saved at ${backupPath}`)}`);
   }
 }
 
