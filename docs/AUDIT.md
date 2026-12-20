@@ -78,3 +78,47 @@ Classic mode additionally removes `frontend/.git`, writes root `.gitignore` +
 17. Templates: Mongo never reconnects if DB is down at startup; FastAPI+Postgres
     runs a blocking query inside `async def`; backend `npm install` has no timeout.
 18. Screenshots in `recordings/` predate the Language step.
+
+## Status after Phase 1 (branch `fix/phase0-1-bugfixes`, for 2.0.2)
+
+Plan: `docs/superpowers/plans/2026-12-20-phase0-1-bugfixes.md`
+
+| # | Status | Fixed in |
+|---|--------|----------|
+| 1 | Fixed: brace/quote-aware JSX insertion | Task 2 |
+| 2 | Fixed: `app/api/health/route` written for integrated Next.js | Task 3 |
+| 3 | Fixed: both modes share `finalize.js` (README, .gitignore, git) | Task 5 |
+| 4 | Fixed: `load_dotenv()` before config import (fastapi `postgres`, `mongodb` branches) | Task 7 |
+| 5 | Fixed: `DATABASE_URL` + verified SSL (`DB_SSL_CA`) in express/fastify `postgres` branches | Task 7 |
+| 6 | Fixed: existing folder is backed up, restored on failure or Ctrl+C | Task 4 |
+| 7 | Fixed: ports come from `src/utils/meta.js` | Task 6 |
+| 8 | Fixed: version read from `package.json` | Task 6 |
+| 9 | Fixed: next steps from `getNextSteps()`, display names from `displayName()` | Task 6 |
+| 10 | Deferred: TUI preview is replaced in Phase 4 (Ink screens) | — |
+| 11 | Fixed: TUI uses the shared name rules, CLI names are sanitized before prefill | Task 8 |
+| 12 | Fixed: injection warnings reach the TUI log | Task 2 |
+| 13 | Fixed: "first commit skipped" message names the git identity cause | Task 5 |
+| 14 | Fixed: TUI exits 1 after a failed run | Task 8 |
+| 15 | Fixed: error footer reports the cleanup that actually happened | Task 8 |
+| 16 | Deferred: boot screen is redesigned in Phase 4 | — |
+| 17 | Open: template robustness items | — |
+| 18 | Deferred: new recordings in Phase 6 | — |
+
+### Found during Phase 1 (all fixed)
+
+19. **FastAPI + Postgres crashed on start with a fresh install.** `sqlalchemy>=2.0.23`
+    now resolves to 2.1, which uses `psycopg` (v3) for `postgresql://`, but the
+    template ships `psycopg2`. Fixed in fastapi `postgres` branch: URL normalized to
+    `postgresql+psycopg2://`; empty `DATABASE_URL` falls back to `DB_*`. (Task 7)
+20. **MySQL hint named `DATABASE_URL`**, but the template reads `DB_*`. Fixed with
+    `getEnvHint()`. (Task 6)
+21. **React + Vite and SvelteKit generation failed with create-vite ≥ 9.4.** Its new
+    banner `create-vite v9.4.1` matched the dev-server detector (`/\bVITE\s+v\d/i`),
+    so the scaffold was killed. Pattern now matches only Vite's real
+    `VITE vX ready in` banner. (Task 9 smoke test)
+22. **SvelteKit 3 builds failed: `$lib` alias removed.** The badge import now uses a
+    relative path that works on SvelteKit 2 and 3. (Task 9 smoke test)
+
+### Noted for the redesign (not fixed)
+
+- Classic mode asks "Database" when the only choice is "None" (Next.js API Routes).

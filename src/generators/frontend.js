@@ -9,7 +9,9 @@ const SCAFFOLD_TIMEOUT_MS = 8 * 60 * 1000;
 const SCAFFOLD_HEARTBEAT_MS = 4 * 1000;
 const UNEXPECTED_DEV_SERVER_PATTERNS = [
   /starting dev server/i,
-  /\bVITE\s+v\d/i,
+  // Vite's own banner ("VITE v7.1.3  ready in 312 ms"). Case-sensitive and
+  // anchored so create-vite's "create-vite v9.4.1" banner doesn't match.
+  /^\s*VITE\s+v\d+\S*\s+ready in/m,
   /\bLocal:\s+http:\/\/localhost:\d+/i
 ];
 
@@ -300,7 +302,7 @@ async function runScaffoldCommand(label, command, args, cwd, logger) {
   }
 }
 
-function hasUnexpectedDevServerOutput(output) {
+export function hasUnexpectedDevServerOutput(output) {
   return UNEXPECTED_DEV_SERVER_PATTERNS.some((pattern) => pattern.test(output));
 }
 

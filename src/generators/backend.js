@@ -86,9 +86,9 @@ export async function generateBackend(answers, projectPath) {
         logger('Backend ready', 'success');
       }
       if (!tuiMode) {
-        logger(`  ${chalk.red('⚠')} ${chalk.dim('Run: cd backend && pip install -r requirements.txt')}\n`);
+        logger(`  ${chalk.red('⚠')} ${chalk.dim('Python packages are not installed yet: see \"Set up the Python backend\" in the next steps')}\n`);
       } else {
-        logger('Run: cd backend && pip install -r requirements.txt', 'warning');
+        logger('Python packages are not installed yet: see \"Set up the Python backend\" in the next steps', 'warning');
       }
     } else {
       // For Node.js backends, auto-install

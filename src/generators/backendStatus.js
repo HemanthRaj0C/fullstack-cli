@@ -683,11 +683,11 @@ async function modifySveltePage(pageFile) {
     // Add import inside existing script
     content = content.replace(
       /<script([^>]*)>/,
-      `<script$1>\n  import BackendStatus from '$lib/components/BackendStatus.svelte';`
+      `<script$1>\n  import BackendStatus from '../lib/components/BackendStatus.svelte';`
     );
   } else {
     // Add script tag at the top
-    content = `<script>\n  import BackendStatus from '$lib/components/BackendStatus.svelte';\n</script>\n\n` + content;
+    content = `<script>\n  import BackendStatus from '../lib/components/BackendStatus.svelte';\n</script>\n\n` + content;
   }
 
   // Add component at the end

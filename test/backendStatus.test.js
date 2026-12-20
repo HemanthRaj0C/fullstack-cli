@@ -37,7 +37,9 @@ test('SvelteKit: BackendStatus is imported in a script block and rendered', asyn
   await injectBackendStatus(dir, 'svelte', false, false, BACKEND_URL);
   const out = await fs.readFile(file, 'utf8');
 
-  assert.match(out, /<script>[\s\S]*import BackendStatus from '\$lib\/components\/BackendStatus\.svelte';[\s\S]*<\/script>/);
+  // Relative path: SvelteKit 3 removed the $lib alias
+  assert.match(out, /<script>[\s\S]*import BackendStatus from '\.\.\/lib\/components\/BackendStatus\.svelte';[\s\S]*<\/script>/);
+  assert.doesNotMatch(out, /\$lib/);
   assert.equal(countOf(out, '<BackendStatus />'), 1);
 });
 
