@@ -1,6 +1,6 @@
 {
   "name": "create-fs-cli",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "CLI tool to scaffold full-stack applications with interactive prompts",
   "main": "src/index.js",
   "bin": {
