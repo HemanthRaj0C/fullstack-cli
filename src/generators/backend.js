@@ -92,16 +92,16 @@ export async function generateBackend(answers, projectPath) {
       }
     } else {
       // For Node.js backends, auto-install
-      const subprocess = execa('npm', ['install'], {
-        cwd: backendPath,
-        all: true
-      });
+      // npm output is not streamed, to keep the spinner clean and compact.
+      const install = await installBackendDependencies(backendPath);
 
-      // We don't stream npm output natively to keep the UI spinner clean and compact.
-
-      await subprocess;
-
-      if (spinner) {
+      if (install.status === 'timed-out') {
+        if (spinner) {
+          spinner.warn(chalk.red(install.message));
+        } else {
+          logger(install.message, 'warning');
+        }
+      } else if (spinner) {
         spinner.succeed(chalk.dim('Backend ready (dependencies installed)'));
       } else {
         logger('Backend dependencies installed', 'success');
@@ -113,6 +113,34 @@ export async function generateBackend(answers, projectPath) {
       spinner.fail(chalk.red('Backend setup failed'));
     }
     throw new Error(`Failed to setup backend: ${error.message}`);
+  }
+}
+
+const BACKEND_INSTALL_TIMEOUT_MS = 8 * 60 * 1000;
+
+/**
+ * Run `npm install` in the backend folder. A hang (network, registry) stops
+ * after timeoutMs and becomes a warning: the project is kept, and the user can
+ * run the install later. Any other failure still fails the run.
+ * @param {string} backendPath
+ * @param {{timeoutMs?: number, command?: string, args?: string[]}} [options] - command/args are for tests
+ * @returns {Promise<{status: 'installed'} | {status: 'timed-out', message: string}>}
+ */
+export async function installBackendDependencies(backendPath, options = {}) {
+  const { timeoutMs = BACKEND_INSTALL_TIMEOUT_MS, command = 'npm', args = ['install'] } = options;
+  try {
+    await execa(command, args, { cwd: backendPath, all: true, timeout: timeoutMs, forceKillAfterTimeout: 2000 });
+    return { status: 'installed' };
+  } catch (error) {
+    if (error.timedOut) {
+      const minutes = Math.max(1, Math.round(timeoutMs / 60000));
+      return {
+        status: 'timed-out',
+        message: `Backend npm install did not finish within ${minutes} min and was stopped. Run it yourself: cd backend && npm install`,
+      };
+    }
+    const tail = String(error.all || '').trim().split('\n').slice(-5).join('\n');
+    throw new Error(`Backend npm install failed: ${error.shortMessage || error.message}${tail ? `\n${tail}` : ''}`);
   }
 }
 

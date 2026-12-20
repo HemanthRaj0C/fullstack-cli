@@ -318,6 +318,7 @@ async function runGeneration(selections, options = {}) {
         error: err.message,
         step: failedStep,
         cleanup: cleanupOutcome,
+        backupPath: cleanupOutcome === 'restore-failed' ? backupPath : undefined,
       },
       () => {
         // User wants to retry - restart from selection

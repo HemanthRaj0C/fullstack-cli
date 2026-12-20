@@ -12,3 +12,9 @@ test('error footer only claims a cleanup that actually happened', () => {
 test('a failed cleanup is not reported as "nothing changed"', () => {
   assert.match(getCleanupFooter('cleanup-failed'), /could not remove/i);
 });
+
+test('a failed restore names the folder where the original was kept', () => {
+  const footer = getCleanupFooter('restore-failed', '/home/u/shop.fs-cli-backup-1700000000000');
+  assert.match(footer, /shop\.fs-cli-backup-1700000000000/);
+  assert.doesNotMatch(footer, /log above/);
+});

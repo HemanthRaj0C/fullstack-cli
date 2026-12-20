@@ -17,9 +17,10 @@ import { getScreen, render } from '../screen.js';
 /**
  * Footer text that only claims a cleanup that actually happened.
  * @param {'none'|'removed'|'cleanup-failed'|'restored'|'restore-failed'} cleanup
+ * @param {string} [backupPath] - where the original folder was kept (restore-failed)
  * @returns {string}
  */
-export function getCleanupFooter(cleanup) {
+export function getCleanupFooter(cleanup, backupPath) {
   switch (cleanup) {
     case 'removed':
       return 'We cleaned up the partially generated project';
@@ -28,7 +29,9 @@ export function getCleanupFooter(cleanup) {
     case 'cleanup-failed':
       return 'We could not remove the partially generated project; delete it before retrying';
     case 'restore-failed':
-      return 'We could not restore your original folder; see the log above for where it was saved';
+      return backupPath
+        ? `We could not restore your original folder. It is safe at: ${backupPath}`
+        : 'We could not restore your original folder; it was kept next to the project as <name>.fs-cli-backup-<time>';
     default:
       return 'Nothing was changed on disk';
   }
@@ -36,7 +39,7 @@ export function getCleanupFooter(cleanup) {
 
 export function showErrorScreen(options, onRetry, onExit) {
   const screen = getScreen();
-  const { error, step = 'unknown', cleanup = 'none' } = options;
+  const { error, step = 'unknown', cleanup = 'none', backupPath } = options;
   const screenWidth = screen.width;
   const screenHeight = screen.height;
   
@@ -200,7 +203,7 @@ export function showErrorScreen(options, onRetry, onExit) {
     parent: footer,
     top: 0,
     left: 2,
-    content: `{#ffffff-fg}${icons.warning}{/#ffffff-fg} {gray-fg}${getCleanupFooter(cleanup)}{/gray-fg}`,
+    content: `{#ffffff-fg}${icons.warning}{/#ffffff-fg} {gray-fg}${getCleanupFooter(cleanup, backupPath)}{/gray-fg}`,
     tags: true,
   });
 

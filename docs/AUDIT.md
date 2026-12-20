@@ -101,7 +101,7 @@ Plan: `docs/superpowers/plans/2026-12-20-phase0-1-bugfixes.md`
 | 14 | Fixed: TUI exits 1 after a failed run | Task 8 |
 | 15 | Fixed: error footer reports the cleanup that actually happened | Task 8 |
 | 16 | Deferred: boot screen is redesigned in Phase 4 | — |
-| 17 | Open: template robustness items | — |
+| 17 | Fixed: see "Fixed for 2.0.3" below | 2.0.3 |
 | 18 | Deferred: new recordings in Phase 6 | — |
 
 ### Found during Phase 1 (all fixed)
@@ -119,6 +119,24 @@ Plan: `docs/superpowers/plans/2026-12-20-phase0-1-bugfixes.md`
 22. **SvelteKit 3 builds failed: `$lib` alias removed.** The badge import now uses a
     relative path that works on SvelteKit 2 and 3. (Task 9 smoke test)
 
+## Fixed for 2.0.3 (branch `fix/2.0.3`)
+
+Template repos (live for every user as soon as they were pushed):
+
+| Repo / branch | Commit | Fix |
+|---|---|---|
+| express-template / mongodb | `a085f1b` | Starts in ~2 s instead of 31 s when MongoDB is down; retries every 5 s and reconnects (driver 6 closes the client after a failed `connect()`) |
+| fastify-template / mongodb | `00278d1` | Same, plus `decorate` before `listen` and exit 1 if the port is taken |
+| fastapi-template / mongodb | `97d329d` | Health check answers in 3 s instead of hanging 30 s while MongoDB is down |
+| fastapi-template / postgres | `14e4c51` | Health check no longer freezes the whole server (sync `def`, 3 s connect timeout, `pool_pre_ping`) |
+| express-, fastify-template / postgres | `b803390`, `3b912d9` | Supabase CA kept when `DATABASE_URL` contains `?sslmode=…` (from the 2.0.2 review) |
+
+CLI:
+- Backend `npm install` stops after 8 minutes with a warning and the command to run, instead of hanging forever; the project is kept.
+- Error screen names the folder where the original was kept when restoring it fails.
+- Review note "git identity check is English-only" was a false alarm: every git language keeps the literal `git config --global user.email` hint. Pinned with a German-locale test.
+
 ### Noted for the redesign (not fixed)
 
 - Classic mode asks "Database" when the only choice is "None" (Next.js API Routes).
+- The ASCII banner prints before `--version` output.
