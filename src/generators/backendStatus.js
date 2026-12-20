@@ -91,9 +91,10 @@ async function injectNextJS(frontendPath, isTypeScript, isIntegrated) {
   // create-next-app uses .js/.ts (not .jsx/.tsx), so try both
   const pageExts = isTypeScript ? ['page.tsx', 'page.ts'] : ['page.jsx', 'page.js'];
   const pageFile = await findFirstFile(targetDir, pageExts);
-  if (pageFile) {
-    await modifyNextJSPage(pageFile);
+  if (!pageFile) {
+    throw new Error(`no ${pageExts.join(' or ')} found in ${path.relative(frontendPath, targetDir) || '.'}; add <BackendStatus /> to your page yourself`);
   }
+  await modifyNextJSPage(pageFile);
 }
 
 function getNextJSBackendStatusCode(isTypeScript, backendUrl) {
@@ -337,9 +338,10 @@ async function injectReactVite(frontendPath, isTypeScript, backendUrl) {
   const srcDir = path.join(frontendPath, 'src');
   const appExts = isTypeScript ? ['App.tsx', 'App.ts'] : ['App.jsx', 'App.js'];
   const appFile = await findFirstFile(srcDir, appExts);
-  if (appFile) {
-    await modifyReactApp(appFile);
+  if (!appFile) {
+    throw new Error(`no ${appExts.join(' or ')} found in src; add <BackendStatus /> to your app yourself`);
   }
+  await modifyReactApp(appFile);
 }
 
 function getReactBackendStatusCode(isTypeScript, backendUrl) {
@@ -564,9 +566,10 @@ async function injectSvelte(frontendPath, backendUrl) {
   const routesDir = path.join(frontendPath, 'src', 'routes');
   const pageFile = path.join(routesDir, '+page.svelte');
   
-  if (await fs.pathExists(pageFile)) {
-    await modifySveltePage(pageFile);
+  if (!(await fs.pathExists(pageFile))) {
+    throw new Error('no src/routes/+page.svelte found; add <BackendStatus /> to your page yourself');
   }
+  await modifySveltePage(pageFile);
 }
 
 function getSvelteBackendStatusCode(backendUrl) {

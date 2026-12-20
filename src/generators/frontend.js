@@ -260,7 +260,8 @@ async function runScaffoldCommand(label, command, args, cwd, logger) {
         }
       }
 
-      if (!detectedUnexpectedDevServer && hasUnexpectedDevServerOutput(text)) {
+      // Check the recent tail, not just this chunk: a banner can span two chunks
+      if (!detectedUnexpectedDevServer && hasUnexpectedDevServerOutput(combinedOutput.slice(-2048))) {
         detectedUnexpectedDevServer = true;
         subprocess.kill('SIGTERM', { forceKillAfterTimeout: 1000 });
       }
@@ -303,7 +304,9 @@ async function runScaffoldCommand(label, command, args, cwd, logger) {
 }
 
 export function hasUnexpectedDevServerOutput(output) {
-  return UNEXPECTED_DEV_SERVER_PATTERNS.some((pattern) => pattern.test(output));
+  // Children run with CI=1, which turns colours on in Vite's banner
+  const plain = stripAnsi(output);
+  return UNEXPECTED_DEV_SERVER_PATTERNS.some((pattern) => pattern.test(plain));
 }
 
 function extractScaffoldProgressLine(line) {

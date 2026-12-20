@@ -56,7 +56,7 @@ export async function fullscreen(options = {}) {
     
     // Handle cleanup on exit signals
     const handleExit = () => {
-      exitTUI();
+      exitTUI(130); // interrupted
       // exitTUI() already calls process.exit()
     };
 
@@ -98,6 +98,13 @@ export async function fullscreen(options = {}) {
  */
 async function runGeneration(selections, options = {}) {
   const progressUI = showProgressScreen();
+  // Warnings are shown again on the completion screen (the progress log is gone by then)
+  const runWarnings = [];
+  const addLog = progressUI.addLog.bind(progressUI);
+  progressUI.addLog = (message, level, ...rest) => {
+    if (level === 'warning' && String(message).trim()) runWarnings.push(String(message).trim());
+    return addLog(message, level, ...rest);
+  };
   
   // Set environment flag for TUI mode
   const previousTuiFlag = process.env.CREATE_FS_TUI;
@@ -232,10 +239,14 @@ async function runGeneration(selections, options = {}) {
     progressUI.addLog(gitResult.message, gitResult.status === 'committed' ? 'success' : 'warning', 'backend');
     progressUI.updateStep('backendStatus', 'done');
 
-    // Success: the old folder is no longer needed
+    // Success: the old folder is no longer needed. Clear backupPath first so a
+    // failed delete can never send us into the failure path (which would remove
+    // the finished project).
     if (backupPath) {
-      await discardBackup(backupPath);
+      const oldCopy = backupPath;
       backupPath = null;
+      const discarded = await discardBackup(oldCopy);
+      if (!discarded.ok) progressUI.addLog(discarded.message, 'warning', 'frontend');
     }
 
     progressUI.addLog('', 'info', 'frontend');
@@ -253,6 +264,7 @@ async function runGeneration(selections, options = {}) {
       {
         projectName,
         selections: normalized,
+        warnings: runWarnings,
       },
       () => {
         // User exited completion screen - use exitTUI for proper cleanup

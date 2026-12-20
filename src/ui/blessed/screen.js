@@ -27,9 +27,10 @@ export function createScreen() {
   });
 
   // Global quit keys
+  // Ctrl+C is an interrupt: exit 130 (128 + SIGINT) so scripts don't read it as success
   screen.key(['C-c'], () => {
     cleanup();
-    process.exit(0);
+    process.exit(130);
   });
 
   // Handle unexpected errors gracefully

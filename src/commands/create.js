@@ -289,9 +289,15 @@ export async function createProject(projectName, options = {}) {
     await initializeGit(projectPath);
 
     // Generation succeeded: the old folder is no longer needed
+    // Clear backupPath first so a failed delete can never reach the failure
+    // path (which would remove the finished project).
     if (backupPath) {
-      await discardBackup(backupPath);
+      const oldCopy = backupPath;
       backupPath = null;
+      const discarded = await discardBackup(oldCopy);
+      if (!discarded.ok) {
+        console.log(`  ${chalk.red('⚠')} ${chalk.dim(discarded.message)}`);
+      }
     }
 
     // ─── Step 8: Success ───────────────────────────────────

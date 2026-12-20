@@ -106,3 +106,48 @@ test('a real Ctrl+C (SIGINT) in classic mode restores the original folder', asyn
   assert.equal(await fs.pathExists(path.join(projectPath, 'partial.txt')), false);
   assert.deepEqual(await siblings(root), ['demo']);
 });
+
+const asRoot = process.getuid?.() === 0 && 'root ignores permissions';
+
+test('discardBackup reports instead of throwing when the old copy cannot be deleted', { skip: asRoot }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fscli-discard-'));
+  const project = path.join(dir, 'app');
+  await fs.outputFile(path.join(project, 'locked', 'keep.txt'), 'old');
+  const backup = await backupExisting(project);
+  await fs.outputFile(path.join(project, 'new.txt'), 'new');
+  await fs.chmod(path.join(backup, 'locked'), 0o555);
+  try {
+    const result = await discardBackup(backup);
+    assert.equal(result.ok, false);
+    assert.match(result.message, new RegExp(path.basename(backup)));
+    assert.equal(await fs.readFile(path.join(project, 'new.txt'), 'utf8'), 'new');
+  } finally {
+    await fs.chmod(path.join(backup, 'locked'), 0o755);
+    await fs.remove(dir);
+  }
+});
+
+test('a failed restore on exit says where the original folder was kept', { skip: asRoot }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fscli-exitfail-'));
+  const project = path.join(dir, 'app');
+  await fs.outputFile(path.join(project, 'orig.txt'), 'orig');
+  const backup = await backupExisting(project);
+  await fs.outputFile(path.join(project, 'locked', 'partial.txt'), 'x');
+  await fs.chmod(path.join(project, 'locked'), 0o555);
+  const written = [];
+  const original = process.stderr.write;
+  process.stderr.write = (chunk) => { written.push(String(chunk)); return true; };
+  try {
+    restorePendingBackupsSync();
+  } finally {
+    process.stderr.write = original;
+    await fs.chmod(path.join(project, 'locked'), 0o755);
+  }
+  try {
+    assert.match(written.join(''), new RegExp(path.basename(backup)));
+    assert.ok(await fs.pathExists(path.join(backup, 'orig.txt')), 'backup must survive');
+  } finally {
+    await discardBackup(backup);
+    await fs.remove(dir);
+  }
+});

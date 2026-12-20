@@ -44,23 +44,42 @@ export async function restoreBackup(projectPath, backupPath) {
 }
 
 /**
- * Generation succeeded: the original folder is no longer needed.
+ * Generation succeeded: the original folder is no longer needed. Never throws:
+ * a leftover old copy must not turn a finished project into a failure.
  * @param {string} backupPath
+ * @returns {Promise<{ok: true} | {ok: false, message: string}>}
  */
 export async function discardBackup(backupPath) {
   pending.delete(backupPath);
-  await fs.remove(backupPath);
+  try {
+    await fs.remove(backupPath);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Could not delete the old copy of your folder (${err.code || err.message}). It is still at ${backupPath}; delete it yourself when you no longer need it.`,
+    };
+  }
 }
 
 /** Synchronously restore every pending backup (used on abrupt exit). */
 export function restorePendingBackupsSync() {
   for (const [backupPath, projectPath] of pending) {
+    if (!fsNative.existsSync(backupPath)) {
+      pending.delete(backupPath);
+      continue;
+    }
     try {
-      fsNative.rmSync(projectPath, { recursive: true, force: true });
+      // Retries cover a scaffold child (npx/npm) still writing while it shuts down.
+      fsNative.rmSync(projectPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       fsNative.renameSync(backupPath, projectPath);
       pending.delete(backupPath);
-    } catch {
-      // Leave the backup in place so the user can recover it manually.
+    } catch (err) {
+      // Leave the backup in place and say where it is.
+      process.stderr.write(
+        `\nCould not restore your original folder automatically (${err.code || err.message}).\n` +
+        `It is safe at: ${backupPath}\n`
+      );
     }
   }
 }

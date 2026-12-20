@@ -15,9 +15,26 @@ import { displayName, getNextSteps, getEnvHint, getFrontendUrl, BACKEND_URL, has
  * @param {Object} options.selections - Stack selections (frontend, backend, database)
  * @param {Function} onExit - Callback when user exits
  */
+/**
+ * "Heads up" section for warnings collected during generation (blessed tags).
+ * @param {string[]} warnings
+ * @param {number} width - available text width
+ * @returns {string} '' when there is nothing to show
+ */
+export function renderWarnings(warnings, width) {
+  if (!warnings || warnings.length === 0) return '';
+  const max = Math.max(20, width);
+  const lines = warnings.map((w) => {
+    const text = String(w).replace(/\s+/g, ' ').trim();
+    const short = text.length > max ? `${text.slice(0, max - 3)}...` : text;
+    return `   └ {#ffcc00-fg}${short}{/#ffcc00-fg}\n`;
+  });
+  return `{#ffcc00-fg}{bold}! Heads up{/bold}{/#ffcc00-fg}\n${lines.join('')}\n`;
+}
+
 export function showCompletionScreen(options, onExit) {
   const screen = getScreen();
-  const { projectName, selections } = options;
+  const { projectName, selections, warnings = [] } = options;
   const screenWidth = screen.width;
   const screenHeight = screen.height;
   
@@ -180,7 +197,7 @@ export function showCompletionScreen(options, onExit) {
     const commandLine = (cmd) => `   └ {#ff0000-fg}${ellipsize(cmd, commandWidth)}{/#ff0000-fg}\n`;
     const noteLine = (text) => `      {#7a7a7a-fg}${ellipsize(text, envWidth)}{/#7a7a7a-fg}\n`;
 
-    let content = '';
+    let content = renderWarnings(warnings, envWidth);
     const steps = getNextSteps({ ...selections, projectName });
     steps.forEach((step, index) => {
       content += stepLine(index + 1, step.title);

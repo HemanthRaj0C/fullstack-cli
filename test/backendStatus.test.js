@@ -99,3 +99,20 @@ test('keeps an existing health route untouched', async () => {
   await injectBackendStatus(dir, 'nextjs', false, true, '/api/health');
   assert.equal(await fs.readFile(`${dir}/app/api/health/route.js`, 'utf8'), '// mine\n');
 });
+
+for (const c of [
+  { framework: 'react-vite', fixture: 'vite-react', rel: 'src/App.jsx' },
+  { framework: 'nextjs', fixture: 'next-app', rel: 'app/page.js' },
+  { framework: 'svelte', fixture: 'svelte-minimal', rel: 'src/routes/+page.svelte' },
+]) {
+  test(`${c.framework}: a missing page file produces a warning, not silence`, async () => {
+    const { dir } = await makeTempProject(c.fixture, c.rel);
+    await fs.remove(`${dir}/${c.rel}`);
+    const logs = [];
+    await injectBackendStatus(dir, c.framework, false, false, BACKEND_URL, (msg, type) => logs.push({ msg, type }));
+    assert.ok(
+      logs.some((l) => l.type === 'warning' && /BackendStatus/.test(l.msg)),
+      `expected a warning, got ${JSON.stringify(logs)}`
+    );
+  });
+}
