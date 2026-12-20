@@ -91,3 +91,26 @@ test('initGit reports no-commit without identity', async () => {
   assert.match(result.message, /user\.name and user\.email/);
   assert.equal(await fs.pathExists(path.join(dir, '.git')), true);
 });
+
+// Git translates the message, but every language keeps the literal
+// "git config --global user.email" hint, which the check relies on.
+test('initGit recognizes the missing identity when git speaks German', async () => {
+  const dir = await tempProject();
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'fs-cli-home-'));
+  const result = await withEnv(
+    {
+      HOME: home,
+      XDG_CONFIG_HOME: home,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: undefined, GIT_AUTHOR_EMAIL: undefined,
+      GIT_COMMITTER_NAME: undefined, GIT_COMMITTER_EMAIL: undefined,
+      EMAIL: undefined,
+      LANGUAGE: 'de', LC_ALL: 'de_DE.UTF-8',
+    },
+    () => initGit(dir)
+  );
+
+  assert.equal(result.status, 'no-commit');
+  assert.match(result.message, /user\.name and user\.email/);
+});
