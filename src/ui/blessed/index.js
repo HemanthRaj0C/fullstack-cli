@@ -11,8 +11,10 @@ import { showCompletionScreen } from './screens/CompletionScreen.js';
 import { showErrorScreen } from './screens/ErrorScreen.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
 import { runPreflightChecks } from '../../utils/preflight.js';
+import { backupExisting, restoreBackup, discardBackup } from '../../utils/safeOverwrite.js';
 import { generateFrontend } from '../../generators/frontend.js';
 import { generateBackend } from '../../generators/backend.js';
+import { removeNestedGit, writeRootFiles, initGit } from '../../generators/finalize.js';
 import fs from 'fs-extra';
 import path from 'path';
 
@@ -21,10 +23,10 @@ let exitResolver = null;
 
 /**
  * Clean exit - cleanup screen and exit process so terminal is fully restored.
- * Calling process.exit(0) is required to ensure the alternate screen buffer
+ * Calling process.exit() is required to ensure the alternate screen buffer
  * is fully released, which restores animated shell prompts (Starship, etc.).
  */
-function exitTUI() {
+function exitTUI(code = 0) {
   cleanup();
   if (exitResolver) {
     exitResolver();
@@ -32,7 +34,7 @@ function exitTUI() {
   }
   // Force process exit so the terminal is fully restored — without this,
   // the alternate screen buffer may linger, breaking shell prompt animations.
-  process.exit(0);
+  process.exit(code);
 }
 
 /**
@@ -54,8 +56,8 @@ export async function fullscreen(options = {}) {
     
     // Handle cleanup on exit signals
     const handleExit = () => {
-      exitTUI();
-      // exitTUI() already calls process.exit(0)
+      exitTUI(130); // interrupted
+      // exitTUI() already calls process.exit()
     };
 
     process.on('SIGINT', handleExit);
@@ -96,6 +98,13 @@ export async function fullscreen(options = {}) {
  */
 async function runGeneration(selections, options = {}) {
   const progressUI = showProgressScreen();
+  // Warnings are shown again on the completion screen (the progress log is gone by then)
+  const runWarnings = [];
+  const addLog = progressUI.addLog.bind(progressUI);
+  progressUI.addLog = (message, level, ...rest) => {
+    if (level === 'warning' && String(message).trim()) runWarnings.push(String(message).trim());
+    return addLog(message, level, ...rest);
+  };
   
   // Set environment flag for TUI mode
   const previousTuiFlag = process.env.CREATE_FS_TUI;
@@ -106,6 +115,7 @@ async function runGeneration(selections, options = {}) {
   const projectPath = path.join(process.cwd(), projectName);
   let projectCreatedByRun = false;
   let projectExistedBeforeRun = false;
+  let backupPath = null;
 
   try {
     const { normalized } = normalizeStackSelection({
@@ -151,8 +161,8 @@ async function runGeneration(selections, options = {}) {
       if (!overwriteConfirmed) {
         throw new Error(`Directory '${projectName}' already exists! Please choose a different name.`);
       }
-      progressUI.addLog('Removing existing directory (overwrite confirmed)...', 'warning', 'frontend');
-      await fs.remove(projectPath);
+      progressUI.addLog('Moving existing folder aside (restored if anything fails)...', 'warning', 'frontend');
+      backupPath = await backupExisting(projectPath);
     }
 
     // Create project directory
@@ -222,9 +232,23 @@ async function runGeneration(selections, options = {}) {
     // Step 4: Final setup
     progressUI.updateStep('backendStatus', 'running');
     progressUI.addLog('Finishing up...', 'info', 'backend');
+    await removeNestedGit(projectPath);
+    await writeRootFiles({ ...normalized, projectName }, projectPath);
+    progressUI.addLog('Wrote README.md and .gitignore', 'success', 'backend');
+    const gitResult = await initGit(projectPath);
+    progressUI.addLog(gitResult.message, gitResult.status === 'committed' ? 'success' : 'warning', 'backend');
     progressUI.updateStep('backendStatus', 'done');
 
-    // Success!
+    // Success: the old folder is no longer needed. Clear backupPath first so a
+    // failed delete can never send us into the failure path (which would remove
+    // the finished project).
+    if (backupPath) {
+      const oldCopy = backupPath;
+      backupPath = null;
+      const discarded = await discardBackup(oldCopy);
+      if (!discarded.ok) progressUI.addLog(discarded.message, 'warning', 'frontend');
+    }
+
     progressUI.addLog('', 'info', 'frontend');
     progressUI.addLog('Project created successfully!', 'success', 'frontend');
 
@@ -240,6 +264,7 @@ async function runGeneration(selections, options = {}) {
       {
         projectName,
         selections: normalized,
+        warnings: runWarnings,
       },
       () => {
         // User exited completion screen - use exitTUI for proper cleanup
@@ -248,13 +273,25 @@ async function runGeneration(selections, options = {}) {
     );
 
   } catch (err) {
-    // Cleanup on failure
-    if (projectCreatedByRun && await fs.pathExists(projectPath)) {
+    // Cleanup on failure; remember what actually happened for the error screen
+    let cleanupOutcome = 'none';
+    if (backupPath) {
+      try {
+        await restoreBackup(projectPath, backupPath);
+        cleanupOutcome = 'restored';
+        progressUI.addLog('Restored your original folder', 'info', 'frontend');
+      } catch (restoreErr) {
+        cleanupOutcome = 'restore-failed';
+        progressUI.addLog(`Could not restore original folder (saved at ${backupPath}): ${restoreErr.message}`, 'warning', 'frontend');
+      }
+    } else if (projectCreatedByRun && await fs.pathExists(projectPath)) {
       progressUI.addLog('Cleaning up failed project...', 'warning', 'frontend');
       try {
         await fs.remove(projectPath);
+        cleanupOutcome = 'removed';
         progressUI.addLog('Cleaned up project directory', 'info', 'frontend');
       } catch (cleanupErr) {
+        cleanupOutcome = 'cleanup-failed';
         progressUI.addLog(`Failed to cleanup: ${cleanupErr.message}`, 'warning', 'frontend');
       }
     }
@@ -280,6 +317,7 @@ async function runGeneration(selections, options = {}) {
       {
         error: err.message,
         step: failedStep,
+        cleanup: cleanupOutcome,
       },
       () => {
         // User wants to retry - restart from selection
@@ -288,15 +326,15 @@ async function runGeneration(selections, options = {}) {
             await runGeneration(newSelections);
           },
           () => {
-            exitTUI();
+            exitTUI(1); // cancelled after a failed run
           },
           projectName,        // pre-fill project name from failed attempt
           selections.language // preserve language choice on retry
         );
       },
       () => {
-        // User wants to exit
-        exitTUI();
+        // User exits after a failure: non-zero so scripts/CI see it
+        exitTUI(1);
       }
     );
   } finally {

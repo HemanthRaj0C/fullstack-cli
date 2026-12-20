@@ -90,3 +90,27 @@ export function resolveProjectNameInput(value, options = {}) {
     original: raw
   };
 }
+
+/**
+ * One-line error for an interactive name input, or null when the name is valid.
+ * @param {string} value
+ * @returns {string | null}
+ */
+export function describeProjectNameError(value) {
+  const result = validateProjectName(value);
+  if (result.valid) return null;
+  return result.suggestion ? `${result.reason} Try: ${result.suggestion}` : result.reason;
+}
+
+/**
+ * Turn a name passed on the command line into a valid pre-filled value for an
+ * interactive input (sanitized, max length), or '' if nothing usable remains.
+ * @param {string | undefined} value
+ * @returns {string}
+ */
+export function prefillProjectName(value) {
+  const candidate = sanitizeProjectName(value)
+    .slice(0, PROJECT_NAME_MAX_LENGTH)
+    .replace(/[-_]+$/, '');
+  return validateProjectName(candidate).valid ? candidate : '';
+}

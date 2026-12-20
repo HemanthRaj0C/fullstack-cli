@@ -2,8 +2,14 @@ import path from 'path';
 import fs from 'fs-extra';
 import chalk from 'chalk';
 import ora from 'ora';
+import { insertAfterFirstJsxOpenTag } from './jsxInject.js';
 
-export async function injectBackendStatus(frontendPath, framework, isTypeScript, isIntegrated, backendUrl) {
+/**
+ * Add the BackendStatus badge to a freshly scaffolded frontend. Never throws:
+ * on failure it warns (ora in classic mode, `logger(msg, 'warning')` otherwise).
+ * @param {(message: string, type?: string) => void} [logger]
+ */
+export async function injectBackendStatus(frontendPath, framework, isTypeScript, isIntegrated, backendUrl, logger) {
   const tuiMode = process.env.CREATE_FS_TUI === '1';
   const spinner = tuiMode ? null : ora({ text: 'Adding BackendStatus component...', color: 'red' }).start();
 
@@ -23,10 +29,26 @@ export async function injectBackendStatus(frontendPath, framework, isTypeScript,
       spinner.succeed(chalk.dim('BackendStatus component added'));
     }
   } catch (error) {
+    const message = `Could not auto-inject BackendStatus: ${error.message}`;
     if (spinner) {
-      spinner.warn(chalk.red(`Could not auto-inject BackendStatus: ${error.message}`));
+      spinner.warn(chalk.red(message));
+    } else if (typeof logger === 'function') {
+      logger(message, 'warning');
     }
   }
+}
+
+/**
+ * Render <BackendStatus /> as the first child of the returned JSX, then let
+ * `addImport` add the import. Throws (before anything is written) if there is
+ * no safe spot.
+ */
+function addBackendStatusToJsx(content, filePath, addImport) {
+  const injected = insertAfterFirstJsxOpenTag(content, '<BackendStatus />');
+  if (injected === null) {
+    throw new Error(`could not find a place to insert <BackendStatus /> in ${path.basename(filePath)}`);
+  }
+  return addImport(injected);
 }
 
 // ============== NEXT.JS ==============
@@ -60,13 +82,19 @@ async function injectNextJS(frontendPath, isTypeScript, isIntegrated) {
     componentCode
   );
 
+  // Integrated backend: the badge polls /api/health, so the route must exist.
+  if (isIntegrated) {
+    await writeNextHealthRoute(targetDir, isTypeScript);
+  }
+
   // Try to modify page file
   // create-next-app uses .js/.ts (not .jsx/.tsx), so try both
   const pageExts = isTypeScript ? ['page.tsx', 'page.ts'] : ['page.jsx', 'page.js'];
   const pageFile = await findFirstFile(targetDir, pageExts);
-  if (pageFile) {
-    await modifyNextJSPage(pageFile);
+  if (!pageFile) {
+    throw new Error(`no ${pageExts.join(' or ')} found in ${path.relative(frontendPath, targetDir) || '.'}; add <BackendStatus /> to your page yourself`);
   }
+  await modifyNextJSPage(pageFile);
 }
 
 function getNextJSBackendStatusCode(isTypeScript, backendUrl) {
@@ -259,54 +287,35 @@ export default function BackendStatus() {
 `;
 }
 
+const NEXT_HEALTH_ROUTE = `export async function GET() {
+  return Response.json({
+    status: 'ok',
+    message: 'Backend is running!',
+    timestamp: new Date().toISOString(),
+  })
+}
+`;
+
+/** Create <appDir>/api/health/route.(ts|js) unless the user already has one. */
+async function writeNextHealthRoute(appDir, isTypeScript) {
+  const routeDir = path.join(appDir, 'api', 'health');
+  const existing = await findFirstFile(routeDir, ['route.ts', 'route.js', 'route.tsx', 'route.jsx']);
+  if (existing) return;
+
+  await fs.outputFile(path.join(routeDir, isTypeScript ? 'route.ts' : 'route.js'), NEXT_HEALTH_ROUTE);
+}
+
 async function modifyNextJSPage(pageFile) {
-  let content = await fs.readFile(pageFile, 'utf-8');
-  
-  // Skip if already has BackendStatus
-  if (content.includes('BackendStatus')) {
-    return;
-  }
+  const content = await fs.readFile(pageFile, 'utf-8');
+  if (content.includes('BackendStatus')) return;
 
-  // Add import at the top (after 'use client' if present, or at the very top)
   const importStatement = `import BackendStatus from './components/BackendStatus'\n`;
-  
-  if (content.includes("'use client'") || content.includes('"use client"')) {
-    content = content.replace(
-      /(['"]use client['"][\s\n]*)/,
-      `$1${importStatement}`
-    );
-  } else {
-    content = importStatement + content;
-  }
-
-  // Try multiple strategies to inject <BackendStatus /> into the JSX
-  let injected = false;
-
-  // Strategy 1: Match return ( <tag...> with the tag potentially spanning multiple lines
-  // Uses [\s\S] to match across newlines inside the opening tag
-  const multiLineReturnPattern = /(return\s*\(\s*<[a-zA-Z][\w]*[\s\S]*?>)/;
-  if (!injected && multiLineReturnPattern.test(content)) {
-    content = content.replace(
-      multiLineReturnPattern,
-      `$1\n      <BackendStatus />`
-    );
-    injected = true;
-  }
-
-  // Strategy 2: Wrap the return body in a fragment and prepend BackendStatus
-  // Matches: return ( ... ) at the end of the function
-  if (!injected) {
-    const returnBlockPattern = /(return\s*\()([\s\S]*?)(\);?\s*})/;
-    if (returnBlockPattern.test(content)) {
-      content = content.replace(
-        returnBlockPattern,
-        `$1\n      <>\n      <BackendStatus />$2\n      </>$3`
-      );
-      injected = true;
-    }
-  }
-
-  await fs.writeFile(pageFile, content);
+  const patched = addBackendStatusToJsx(content, pageFile, (code) =>
+    /(['"])use client\1/.test(code)
+      ? code.replace(/(['"]use client['"];?[ \t]*\n?)/, `$1${importStatement}`)
+      : importStatement + code
+  );
+  await fs.writeFile(pageFile, patched);
 }
 
 // ============== REACT + VITE ==============
@@ -329,9 +338,10 @@ async function injectReactVite(frontendPath, isTypeScript, backendUrl) {
   const srcDir = path.join(frontendPath, 'src');
   const appExts = isTypeScript ? ['App.tsx', 'App.ts'] : ['App.jsx', 'App.js'];
   const appFile = await findFirstFile(srcDir, appExts);
-  if (appFile) {
-    await modifyReactApp(appFile);
+  if (!appFile) {
+    throw new Error(`no ${appExts.join(' or ')} found in src; add <BackendStatus /> to your app yourself`);
   }
+  await modifyReactApp(appFile);
 }
 
 function getReactBackendStatusCode(isTypeScript, backendUrl) {
@@ -519,55 +529,23 @@ export default function BackendStatus() {
 }
 
 async function modifyReactApp(appFile) {
-  let content = await fs.readFile(appFile, 'utf-8');
-  
-  if (content.includes('BackendStatus')) {
-    return;
-  }
+  const content = await fs.readFile(appFile, 'utf-8');
+  if (content.includes('BackendStatus')) return;
 
-  // Add import
   const importStatement = `import BackendStatus from './components/BackendStatus'\n`;
-  
-  // Find the last import and add after it
-  const importRegex = /^import .+ from .+$/gm;
-  let lastImportIndex = 0;
-  let match;
-  while ((match = importRegex.exec(content)) !== null) {
-    lastImportIndex = match.index + match[0].length;
-  }
-  
-  if (lastImportIndex > 0) {
-    content = content.slice(0, lastImportIndex) + '\n' + importStatement + content.slice(lastImportIndex);
-  } else {
-    content = importStatement + content;
-  }
-
-  // Try multiple strategies to inject <BackendStatus /> into the JSX
-  let injected = false;
-
-  // Strategy 1: Match return ( <tag...> with the tag potentially spanning multiple lines
-  const multiLineReturnPattern = /(return\s*\(\s*<[a-zA-Z][\w]*[\s\S]*?>)/;
-  if (!injected && multiLineReturnPattern.test(content)) {
-    content = content.replace(
-      multiLineReturnPattern,
-      `$1\n      <BackendStatus />`
-    );
-    injected = true;
-  }
-
-  // Strategy 2: Wrap the return body in a fragment and prepend BackendStatus
-  if (!injected) {
-    const returnBlockPattern = /(return\s*\()([\s\S]*?)(\);?\s*})/;
-    if (returnBlockPattern.test(content)) {
-      content = content.replace(
-        returnBlockPattern,
-        `$1\n      <>\n      <BackendStatus />$2\n      </>$3`
-      );
-      injected = true;
+  const patched = addBackendStatusToJsx(content, appFile, (code) => {
+    // Place the import after the last top-level import, or at the very top.
+    const importRegex = /^import .+ from .+$/gm;
+    let lastImportEnd = 0;
+    let match;
+    while ((match = importRegex.exec(code)) !== null) {
+      lastImportEnd = match.index + match[0].length;
     }
-  }
-
-  await fs.writeFile(appFile, content);
+    return lastImportEnd > 0
+      ? code.slice(0, lastImportEnd) + '\n' + importStatement.trimEnd() + code.slice(lastImportEnd)
+      : importStatement + code;
+  });
+  await fs.writeFile(appFile, patched);
 }
 
 // ============== SVELTE ==============
@@ -588,9 +566,10 @@ async function injectSvelte(frontendPath, backendUrl) {
   const routesDir = path.join(frontendPath, 'src', 'routes');
   const pageFile = path.join(routesDir, '+page.svelte');
   
-  if (await fs.pathExists(pageFile)) {
-    await modifySveltePage(pageFile);
+  if (!(await fs.pathExists(pageFile))) {
+    throw new Error('no src/routes/+page.svelte found; add <BackendStatus /> to your page yourself');
   }
+  await modifySveltePage(pageFile);
 }
 
 function getSvelteBackendStatusCode(backendUrl) {
@@ -707,11 +686,11 @@ async function modifySveltePage(pageFile) {
     // Add import inside existing script
     content = content.replace(
       /<script([^>]*)>/,
-      `<script$1>\n  import BackendStatus from '$lib/components/BackendStatus.svelte';`
+      `<script$1>\n  import BackendStatus from '../lib/components/BackendStatus.svelte';`
     );
   } else {
     // Add script tag at the top
-    content = `<script>\n  import BackendStatus from '$lib/components/BackendStatus.svelte';\n</script>\n\n` + content;
+    content = `<script>\n  import BackendStatus from '../lib/components/BackendStatus.svelte';\n</script>\n\n` + content;
   }
 
   // Add component at the end

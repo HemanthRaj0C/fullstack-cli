@@ -6,6 +6,7 @@
 import blessed from 'blessed';
 import { colors, appInfo, icons, labels } from '../theme.js';
 import { getScreen, render } from '../screen.js';
+import { displayName, getNextSteps, getEnvHint, getFrontendUrl, BACKEND_URL, hasSeparateBackend } from '../../../utils/meta.js';
 
 /**
  * Show the completion screen
@@ -14,9 +15,26 @@ import { getScreen, render } from '../screen.js';
  * @param {Object} options.selections - Stack selections (frontend, backend, database)
  * @param {Function} onExit - Callback when user exits
  */
+/**
+ * "Heads up" section for warnings collected during generation (blessed tags).
+ * @param {string[]} warnings
+ * @param {number} width - available text width
+ * @returns {string} '' when there is nothing to show
+ */
+export function renderWarnings(warnings, width) {
+  if (!warnings || warnings.length === 0) return '';
+  const max = Math.max(20, width);
+  const lines = warnings.map((w) => {
+    const text = String(w).replace(/\s+/g, ' ').trim();
+    const short = text.length > max ? `${text.slice(0, max - 3)}...` : text;
+    return `   └ {#ffcc00-fg}${short}{/#ffcc00-fg}\n`;
+  });
+  return `{#ffcc00-fg}{bold}! Heads up{/bold}{/#ffcc00-fg}\n${lines.join('')}\n`;
+}
+
 export function showCompletionScreen(options, onExit) {
   const screen = getScreen();
-  const { projectName, selections } = options;
+  const { projectName, selections, warnings = [] } = options;
   const screenWidth = screen.width;
   const screenHeight = screen.height;
   
@@ -147,23 +165,7 @@ export function showCompletionScreen(options, onExit) {
   // ===== RENDER FUNCTIONS =====
   
   function getDisplayName(value) {
-    const names = {
-      'nextjs': 'Next.js',
-      'react-vite': 'React + Vite',
-      'svelte': 'SvelteKit',
-      'js': 'JavaScript',
-      'ts': 'TypeScript',
-      'nextjs-api': 'Next.js API',
-      'express': 'Express.js',
-      'fastify': 'Fastify',
-      'fastapi': 'FastAPI',
-      'postgres': 'PostgreSQL',
-      'mongodb': 'MongoDB',
-      'mysql': 'MySQL',
-      'supabase': 'Supabase',
-      'none': 'None',
-    };
-    return names[value] || value;
+    return displayName(value);
   }
 
   function renderBanner() {
@@ -184,75 +186,32 @@ export function showCompletionScreen(options, onExit) {
   }
 
   function renderSteps() {
-    const isSeparateBackend = selections.backend && selections.backend !== 'nextjs-api';
+    const isSeparateBackend = hasSeparateBackend(selections.backend);
     const commandWidth = Math.max(12, screenWidth - 26);
     const treeWidth = Math.max(12, screenWidth - 17);
     const envWidth = Math.max(18, screenWidth - 24);
     const projectDirDisplay = ellipsize(`${projectName}/`, treeWidth - 3);
-    const frontendInstallCmd = ellipsize('cd frontend && npm install', commandWidth);
-    const frontendRunCmd = ellipsize('cd frontend && npm run dev', commandWidth);
-    const backendInstallCmd = selections.backend === 'fastapi'
-      ? 'cd backend && pip install -r requirements.txt'
-      : 'cd backend && npm install';
-    const backendRunCmd = selections.backend === 'fastapi'
-      ? 'cd backend && uvicorn main:app --reload --port 5000'
-      : 'cd backend && npm run dev';
 
     const stepLine = (num, text) =>
       `{#ff4d4d-fg}${icons.done}{/#ff4d4d-fg} {#ffffff-fg}{bold}Step ${num}:{/bold}{/#ffffff-fg} {#ffffff-fg}${text}{/#ffffff-fg}\n`;
-    
-    let content = '';
-    let stepNum = 1;
-    
-    // Step 1: Navigate to project
-    content += stepLine(stepNum++, 'Navigate to your project');
-    content += `   └ {#ff0000-fg}${ellipsize(`cd ${projectName}`, commandWidth)}{/#ff0000-fg}\n\n`;
-    
-    // Step 2: Install dependencies
-    content += stepLine(stepNum++, 'Install dependencies');
-    content += `   └ {#ff0000-fg}${frontendInstallCmd}{/#ff0000-fg}\n`;
-    if (isSeparateBackend) {
-      content += `   └ {#ff0000-fg}${ellipsize(backendInstallCmd, commandWidth)}{/#ff0000-fg}\n`;
-    } else {
-      content += `      {#7a7a7a-fg}→ create-next-app usually preinstalls deps (rerun only if needed){/#7a7a7a-fg}\n`;
-    }
-    content += '\n';
-    
-    // Step 3: Start dev servers
-    if (isSeparateBackend) {
-      content += stepLine(stepNum++, 'Start development servers');
-      content += `   └ {#ffffff-fg}Terminal 1{/#ffffff-fg} {#7a7a7a-fg}(backend){/#7a7a7a-fg}\n`;
-      content += `     {#ff0000-fg}${ellipsize(backendRunCmd, commandWidth)}{/#ff0000-fg}\n`;
-      content += `      {#7a7a7a-fg}→ Opens at http://localhost:5000{/#7a7a7a-fg}\n`;
-      content += `   └ {#ffffff-fg}Terminal 2{/#ffffff-fg} {#7a7a7a-fg}(frontend){/#7a7a7a-fg}\n`;
-      content += `     {#ff0000-fg}${frontendRunCmd}{/#ff0000-fg}\n`;
-      content += `      {#7a7a7a-fg}→ Opens at http://localhost:3000{/#7a7a7a-fg}\n\n`;
-    } else {
-      content += stepLine(stepNum++, 'Start the app');
-      content += `   └ {#ff0000-fg}${frontendRunCmd}{/#ff0000-fg}\n`;
-      content += `      {#7a7a7a-fg}→ Opens at http://localhost:3000{/#7a7a7a-fg}\n\n`;
-    }
-    
-    // Database setup (if applicable)
-    if (selections.database && selections.database !== 'none') {
-      content += stepLine(stepNum++, 'Configure your database');
-      
-      if (selections.database === 'postgres') {
-        content += `   └ Update {#ff0000-fg}.env{/#ff0000-fg} with PostgreSQL connection\n`;
-        content += `      {#7a7a7a-fg}${ellipsize('DATABASE_URL="postgresql://user:pass@localhost:5432/db"', envWidth)}{/#7a7a7a-fg}\n\n`;
-      } else if (selections.database === 'mongodb') {
-        content += `   └ Update {#ff0000-fg}.env{/#ff0000-fg} with MongoDB connection\n`;
-        content += `      {#7a7a7a-fg}${ellipsize('MONGODB_URI="mongodb://localhost:27017/mydb"', envWidth)}{/#7a7a7a-fg}\n\n`;
-      } else if (selections.database === 'mysql') {
-        content += `   └ Update {#ff0000-fg}.env{/#ff0000-fg} with MySQL connection\n`;
-        content += `      {#7a7a7a-fg}${ellipsize('DATABASE_URL="mysql://user:pass@localhost:3306/db"', envWidth)}{/#7a7a7a-fg}\n\n`;
-      } else if (selections.database === 'supabase') {
-        content += `   └ Update {#ff0000-fg}.env{/#ff0000-fg} with Supabase creds\n`;
-        content += `      {#7a7a7a-fg}${ellipsize('SUPABASE_URL="https://your-project.supabase.co"', envWidth)}{/#7a7a7a-fg}\n`;
-        content += `      {#7a7a7a-fg}${ellipsize('SUPABASE_KEY="your-anon-key"', envWidth)}{/#7a7a7a-fg}\n\n`;
+    const commandLine = (cmd) => `   └ {#ff0000-fg}${ellipsize(cmd, commandWidth)}{/#ff0000-fg}\n`;
+    const noteLine = (text) => `      {#7a7a7a-fg}${ellipsize(text, envWidth)}{/#7a7a7a-fg}\n`;
+
+    let content = renderWarnings(warnings, envWidth);
+    const steps = getNextSteps({ ...selections, projectName });
+    steps.forEach((step, index) => {
+      content += stepLine(index + 1, step.title);
+      step.commands.forEach((cmd) => { content += commandLine(cmd); });
+      if (step.title.includes('backend/.env')) {
+        getEnvHint(selections.database, selections.backend).forEach((hint) => { content += noteLine(hint); });
       }
-    }
-    
+      if (step.title.startsWith('Start the backend')) content += noteLine(`→ Opens at ${BACKEND_URL}`);
+      if (step.title.startsWith('Start the frontend') || step.title === 'Start the app') {
+        content += noteLine(`→ Opens at ${getFrontendUrl(selections.frontend)}`);
+      }
+      content += '\n';
+    });
+
     // Project structure - using simple ASCII for perfect alignment
     content += `{#ff0000-fg}[dir]{/#ff0000-fg} {#ffffff-fg}{bold}${labels.projectStructure}{/bold}{/#ffffff-fg}\n`;
     content += `   {#ff0000-fg}${projectDirDisplay}{/#ff0000-fg}\n`;
