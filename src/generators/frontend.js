@@ -116,7 +116,7 @@ async function generateNextJS(answers, projectPath, backendHealthUrl, logger, la
     await ensureFrontendDependencies(frontendPath, logger);
 
     // Inject BackendStatus component
-    await injectBackendStatus(frontendPath, 'nextjs', isTypeScript, answers.backend === 'nextjs-api', backendHealthUrl);
+    await injectBackendStatus(frontendPath, 'nextjs', isTypeScript, answers.backend === 'nextjs-api', backendHealthUrl, logger);
 
   } catch (error) {
     throw new Error(`Next.js setup failed: ${error.message}`);
@@ -147,7 +147,7 @@ async function generateReactVite(answers, projectPath, backendHealthUrl, logger,
     await ensureFrontendDependencies(frontendPath, logger);
 
     // Inject BackendStatus component
-    await injectBackendStatus(frontendPath, 'react-vite', isTypeScript, false, backendHealthUrl);
+    await injectBackendStatus(frontendPath, 'react-vite', isTypeScript, false, backendHealthUrl, logger);
 
   } catch (error) {
     throw new Error(`Vite setup failed: ${error.message}`);
@@ -179,7 +179,7 @@ async function generateSvelte(answers, projectPath, backendHealthUrl, logger, la
     await ensureFrontendDependencies(frontendPath, logger);
 
     // Inject BackendStatus component
-    await injectBackendStatus(frontendPath, 'svelte', isTypeScript, false, backendHealthUrl);
+    await injectBackendStatus(frontendPath, 'svelte', isTypeScript, false, backendHealthUrl, logger);
 
   } catch (error) {
     throw new Error(`SvelteKit setup failed: ${error.message}`);

@@ -40,3 +40,28 @@ test('SvelteKit: BackendStatus is imported in a script block and rendered', asyn
   assert.match(out, /<script>[\s\S]*import BackendStatus from '\$lib\/components\/BackendStatus\.svelte';[\s\S]*<\/script>/);
   assert.equal(countOf(out, '<BackendStatus />'), 1);
 });
+
+test('Next.js with src/app: component and page live under src/app', async () => {
+  const { dir, file } = await makeTempProject('next-app', 'src/app/page.js');
+  await injectBackendStatus(dir, 'nextjs', false, false, BACKEND_URL);
+  const out = await fs.readFile(file, 'utf8');
+
+  assert.ok(await fs.pathExists(`${dir}/src/app/components/BackendStatus.jsx`));
+  assert.equal(countOf(out, '<BackendStatus />'), 1);
+  await assertParses(out, 'jsx');
+});
+
+test('warns instead of corrupting when no JSX return is found', async () => {
+  const { dir } = await makeTempProject('vite-react', 'src/App.jsx');
+  const original = 'export default function App() { return null }\n';
+  await fs.writeFile(`${dir}/src/App.jsx`, original);
+
+  const logs = [];
+  await injectBackendStatus(dir, 'react-vite', false, false, BACKEND_URL, (msg, type) => logs.push({ msg, type }));
+
+  assert.equal(await fs.readFile(`${dir}/src/App.jsx`, 'utf8'), original);
+  assert.ok(
+    logs.some((l) => l.type === 'warning' && /BackendStatus/.test(l.msg)),
+    `expected a warning, got ${JSON.stringify(logs)}`
+  );
+});

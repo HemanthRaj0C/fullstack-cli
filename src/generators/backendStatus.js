@@ -2,8 +2,14 @@ import path from 'path';
 import fs from 'fs-extra';
 import chalk from 'chalk';
 import ora from 'ora';
+import { insertAfterFirstJsxOpenTag } from './jsxInject.js';
 
-export async function injectBackendStatus(frontendPath, framework, isTypeScript, isIntegrated, backendUrl) {
+/**
+ * Add the BackendStatus badge to a freshly scaffolded frontend. Never throws:
+ * on failure it warns (ora in classic mode, `logger(msg, 'warning')` otherwise).
+ * @param {(message: string, type?: string) => void} [logger]
+ */
+export async function injectBackendStatus(frontendPath, framework, isTypeScript, isIntegrated, backendUrl, logger) {
   const tuiMode = process.env.CREATE_FS_TUI === '1';
   const spinner = tuiMode ? null : ora({ text: 'Adding BackendStatus component...', color: 'red' }).start();
 
@@ -23,10 +29,26 @@ export async function injectBackendStatus(frontendPath, framework, isTypeScript,
       spinner.succeed(chalk.dim('BackendStatus component added'));
     }
   } catch (error) {
+    const message = `Could not auto-inject BackendStatus: ${error.message}`;
     if (spinner) {
-      spinner.warn(chalk.red(`Could not auto-inject BackendStatus: ${error.message}`));
+      spinner.warn(chalk.red(message));
+    } else if (typeof logger === 'function') {
+      logger(message, 'warning');
     }
   }
+}
+
+/**
+ * Render <BackendStatus /> as the first child of the returned JSX, then let
+ * `addImport` add the import. Throws (before anything is written) if there is
+ * no safe spot.
+ */
+function addBackendStatusToJsx(content, filePath, addImport) {
+  const injected = insertAfterFirstJsxOpenTag(content, '<BackendStatus />');
+  if (injected === null) {
+    throw new Error(`could not find a place to insert <BackendStatus /> in ${path.basename(filePath)}`);
+  }
+  return addImport(injected);
 }
 
 // ============== NEXT.JS ==============
@@ -260,53 +282,16 @@ export default function BackendStatus() {
 }
 
 async function modifyNextJSPage(pageFile) {
-  let content = await fs.readFile(pageFile, 'utf-8');
-  
-  // Skip if already has BackendStatus
-  if (content.includes('BackendStatus')) {
-    return;
-  }
+  const content = await fs.readFile(pageFile, 'utf-8');
+  if (content.includes('BackendStatus')) return;
 
-  // Add import at the top (after 'use client' if present, or at the very top)
   const importStatement = `import BackendStatus from './components/BackendStatus'\n`;
-  
-  if (content.includes("'use client'") || content.includes('"use client"')) {
-    content = content.replace(
-      /(['"]use client['"][\s\n]*)/,
-      `$1${importStatement}`
-    );
-  } else {
-    content = importStatement + content;
-  }
-
-  // Try multiple strategies to inject <BackendStatus /> into the JSX
-  let injected = false;
-
-  // Strategy 1: Match return ( <tag...> with the tag potentially spanning multiple lines
-  // Uses [\s\S] to match across newlines inside the opening tag
-  const multiLineReturnPattern = /(return\s*\(\s*<[a-zA-Z][\w]*[\s\S]*?>)/;
-  if (!injected && multiLineReturnPattern.test(content)) {
-    content = content.replace(
-      multiLineReturnPattern,
-      `$1\n      <BackendStatus />`
-    );
-    injected = true;
-  }
-
-  // Strategy 2: Wrap the return body in a fragment and prepend BackendStatus
-  // Matches: return ( ... ) at the end of the function
-  if (!injected) {
-    const returnBlockPattern = /(return\s*\()([\s\S]*?)(\);?\s*})/;
-    if (returnBlockPattern.test(content)) {
-      content = content.replace(
-        returnBlockPattern,
-        `$1\n      <>\n      <BackendStatus />$2\n      </>$3`
-      );
-      injected = true;
-    }
-  }
-
-  await fs.writeFile(pageFile, content);
+  const patched = addBackendStatusToJsx(content, pageFile, (code) =>
+    /(['"])use client\1/.test(code)
+      ? code.replace(/(['"]use client['"];?[ \t]*\n?)/, `$1${importStatement}`)
+      : importStatement + code
+  );
+  await fs.writeFile(pageFile, patched);
 }
 
 // ============== REACT + VITE ==============
@@ -519,55 +504,23 @@ export default function BackendStatus() {
 }
 
 async function modifyReactApp(appFile) {
-  let content = await fs.readFile(appFile, 'utf-8');
-  
-  if (content.includes('BackendStatus')) {
-    return;
-  }
+  const content = await fs.readFile(appFile, 'utf-8');
+  if (content.includes('BackendStatus')) return;
 
-  // Add import
   const importStatement = `import BackendStatus from './components/BackendStatus'\n`;
-  
-  // Find the last import and add after it
-  const importRegex = /^import .+ from .+$/gm;
-  let lastImportIndex = 0;
-  let match;
-  while ((match = importRegex.exec(content)) !== null) {
-    lastImportIndex = match.index + match[0].length;
-  }
-  
-  if (lastImportIndex > 0) {
-    content = content.slice(0, lastImportIndex) + '\n' + importStatement + content.slice(lastImportIndex);
-  } else {
-    content = importStatement + content;
-  }
-
-  // Try multiple strategies to inject <BackendStatus /> into the JSX
-  let injected = false;
-
-  // Strategy 1: Match return ( <tag...> with the tag potentially spanning multiple lines
-  const multiLineReturnPattern = /(return\s*\(\s*<[a-zA-Z][\w]*[\s\S]*?>)/;
-  if (!injected && multiLineReturnPattern.test(content)) {
-    content = content.replace(
-      multiLineReturnPattern,
-      `$1\n      <BackendStatus />`
-    );
-    injected = true;
-  }
-
-  // Strategy 2: Wrap the return body in a fragment and prepend BackendStatus
-  if (!injected) {
-    const returnBlockPattern = /(return\s*\()([\s\S]*?)(\);?\s*})/;
-    if (returnBlockPattern.test(content)) {
-      content = content.replace(
-        returnBlockPattern,
-        `$1\n      <>\n      <BackendStatus />$2\n      </>$3`
-      );
-      injected = true;
+  const patched = addBackendStatusToJsx(content, appFile, (code) => {
+    // Place the import after the last top-level import, or at the very top.
+    const importRegex = /^import .+ from .+$/gm;
+    let lastImportEnd = 0;
+    let match;
+    while ((match = importRegex.exec(code)) !== null) {
+      lastImportEnd = match.index + match[0].length;
     }
-  }
-
-  await fs.writeFile(appFile, content);
+    return lastImportEnd > 0
+      ? code.slice(0, lastImportEnd) + '\n' + importStatement.trimEnd() + code.slice(lastImportEnd)
+      : importStatement + code;
+  });
+  await fs.writeFile(appFile, patched);
 }
 
 // ============== SVELTE ==============
