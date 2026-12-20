@@ -9,6 +9,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { colors, icons, labels } from '../theme.js';
 import { getScreen, render } from '../screen.js';
+import { displayName } from '../../../utils/meta.js';
 import { getFrontendChoices, getLanguageChoices, getBackendChoices, getDatabaseChoices } from '../../../utils/stack.js';
 
 // Animation frames
@@ -512,23 +513,7 @@ export function showSelectScreen(onComplete, onCancel, initialProjectName, initi
   }
 
   function getDisplayName(value) {
-    const names = {
-      'nextjs':       'Next.js',
-      'react-vite':   'React + Vite',
-      'svelte':       'SvelteKit',
-      'js':           'JavaScript',
-      'ts':           'TypeScript',
-      'nextjs-api':   'Next.js API',
-      'express':      'Express',
-      'fastify':      'Fastify',
-      'fastapi':      'FastAPI',
-      'postgres':     'PostgreSQL',
-      'mongodb':      'MongoDB',
-      'mysql':        'MySQL',
-      'supabase':     'Supabase',
-      'none':         'None',
-    };
-    return names[value] || value;
+    return displayName(value);
   }
 
   // ── Name input render ───────────────────────────────────────────

@@ -4,6 +4,7 @@
 
 // Import figures for cross-platform icons
 import figures from 'figures';
+import { VERSION } from '../../utils/meta.js';
 
 // Color palette — High-contrast red/white theme
 export const colors = {
@@ -157,7 +158,7 @@ export const bootMessages = [
 // App info - more fun and casual
 export const appInfo = {
   name: 'fs-cli',
-  version: 'v1.1.1',
+  version: `v${VERSION}`,
   tagline: 'Scaffolding so fast, it feels illegal.',
   repo: 'github.com/HemanthRaj0C/fullstack-cli',
 };

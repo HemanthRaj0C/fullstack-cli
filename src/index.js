@@ -7,6 +7,7 @@ import gradient from 'gradient-string';
 import { createProject } from './commands/create.js';
 import { fullscreen } from './ui/blessed/index.js';
 import { installNonTuiTerminalGuards, restoreTerminalState } from './utils/terminal.js';
+import { VERSION } from './utils/meta.js';
 
 const program = new Command();
 const isTuiMode = process.argv.includes('--tui');
@@ -26,7 +27,7 @@ function normalizeFrontendLanguageArg(input) {
 program
   .name('create-fs-cli')
   .description('Scaffold full-stack applications in classic prompts or fullscreen TUI mode')
-  .version('1.1.1')
+  .version(VERSION)
   .showHelpAfterError()
   .allowExcessArguments(false)
   .argument('[project-name]', 'Project name (same validation as interactive mode)')

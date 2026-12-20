@@ -24,6 +24,7 @@ import {
   normalizeStackSelection
 } from '../utils/stack.js';
 import { runPreflightChecks } from '../utils/preflight.js';
+import { displayName } from '../utils/meta.js';
 import { backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
 
 // ─── Theme constants ─────────────────────────────────────────
@@ -227,13 +228,7 @@ export async function createProject(projectName, options = {}) {
     }
 
     // ─── Stack summary ─────────────────────────────────────
-    const displayNames = {
-      'nextjs': 'Next.js', 'react-vite': 'React + Vite', 'svelte': 'SvelteKit',
-      'js': 'JavaScript', 'ts': 'TypeScript',
-      'nextjs-api': 'Next.js API', 'express': 'Express', 'fastify': 'Fastify', 'fastapi': 'FastAPI',
-      'postgres': 'PostgreSQL', 'mongodb': 'MongoDB', 'mysql': 'MySQL', 'supabase': 'Supabase', 'none': 'None',
-    };
-    const dn = (v) => displayNames[v] || v;
+    const dn = displayName;
 
     const summaryLines = [
       `${chalk.white.bold(answers.projectName)}`,

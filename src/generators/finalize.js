@@ -6,6 +6,7 @@
 import path from 'path';
 import fs from 'fs-extra';
 import { execa } from 'execa';
+import { displayName, getFrontendUrl, BACKEND_URL, hasSeparateBackend } from '../utils/meta.js';
 
 /**
  * Remove .git folders created by create-next-app etc. inside frontend/ and backend/.
@@ -54,13 +55,6 @@ export async function initGit(projectPath) {
  * @param {string} projectPath
  */
 export async function writeRootFiles(answers, projectPath) {
-  const frontendName = answers.frontend === 'nextjs'
-    ? 'Next.js'
-    : answers.frontend === 'react-vite'
-      ? 'React + Vite'
-      : 'SvelteKit';
-  const frontendLanguage = answers.language === 'ts' ? 'TypeScript' : 'JavaScript';
-
   // Create root .gitignore
   const gitignore = `# Dependencies
 node_modules/
@@ -91,50 +85,55 @@ Thumbs.db
 
   await fs.writeFile(path.join(projectPath, '.gitignore'), gitignore);
 
-  // Create root README
+  // Create root README (also read by anyone who clones the project later,
+  // so it keeps the install steps; every command runs from the project root)
+  const separate = hasSeparateBackend(answers.backend);
+  const isPython = answers.backend === 'fastapi';
+  const frontendUrl = getFrontendUrl(answers.frontend);
+  const healthUrl = separate ? `${BACKEND_URL}/api/health` : `${frontendUrl}/api/health`;
+  const backendInstall = isPython
+    ? '(cd backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt)'
+    : '(cd backend && npm install)';
+  const backendRun = isPython
+    ? 'cd backend && source venv/bin/activate && uvicorn main:app --reload --port 5000'
+    : 'cd backend && npm run dev';
+
   const readme = `# ${answers.projectName}
 
 Full-stack application generated with FullStack CLI.
 
 ## Stack
-- **Frontend**: ${frontendName} (${frontendLanguage})
-- **Backend**: ${answers.backend === 'nextjs-api' ? 'Next.js API Routes' : answers.backend === 'express' ? 'Express' : answers.backend === 'fastify' ? 'Fastify' : 'FastAPI'}
-- **Database**: ${answers.database === 'none' ? 'None' : answers.database.charAt(0).toUpperCase() + answers.database.slice(1)}
+- **Frontend**: ${displayName(answers.frontend)} (${displayName(answers.language || 'js')})
+- **Backend**: ${displayName(answers.backend)}
+- **Database**: ${displayName(answers.database)}
 
 ## Getting Started
+
+All commands run from this folder.
 
 ### Install Dependencies
 
 \`\`\`bash
-# Frontend
-cd frontend
-npm install
-
-${answers.backend !== 'nextjs-api' ? `# Backend
-cd ../backend
-${answers.backend === 'fastapi' ? 'pip install -r requirements.txt' : 'npm install'}` : ''}
-\`\`\`
-
+(cd frontend && npm install)
+${separate ? backendInstall + '\n' : ''}\`\`\`
+${separate && answers.database !== 'none' ? `
 ### Configure Environment
 
-${answers.backend !== 'nextjs-api' ? `1. Edit \`backend/.env\` with your database credentials` : ''}
-
+Edit \`backend/.env\` with your database credentials.
+` : ''}
 ### Start Development
 
 \`\`\`bash
-${answers.backend !== 'nextjs-api' ? `# Terminal 1 - Backend
-cd backend
-${answers.backend === 'fastapi' ? 'uvicorn main:app --reload --port 5000' : 'npm run dev'}
+${separate ? `# Terminal 1 - Backend
+${backendRun}
 
-# Terminal 2 - Frontend` : '# Frontend'}
-cd frontend
-npm run dev
+# Terminal 2 - Frontend
+` : ''}cd frontend && npm run dev
 \`\`\`
 
 ### URLs
-- Frontend: http://localhost:3000
-${answers.backend !== 'nextjs-api' ? '- Backend: http://localhost:5000' : ''}
-${answers.backend !== 'nextjs-api' ? '- Health Check: http://localhost:5000/api/health' : ''}
+- Frontend: ${frontendUrl}
+${separate ? `- Backend: ${BACKEND_URL}\n` : ''}- Health Check: ${healthUrl}
 
 ## Backend Status Indicator
 
