@@ -86,9 +86,10 @@ export function getNextSteps({ projectName, backend, database }) {
 /**
  * The backend/.env variables the chosen database template reads.
  * @param {string} database
+ * @param {string} [backend] - FastAPI puts Supabase SSL options in the URL
  * @returns {string[]} example lines (empty for 'none')
  */
-export function getEnvHint(database) {
+export function getEnvHint(database, backend) {
   switch (database) {
     case 'postgres':
       return ['DB_HOST=localhost  DB_PORT=5432', 'DB_NAME=myapp  DB_USER=…  DB_PASSWORD=…'];
@@ -97,7 +98,10 @@ export function getEnvHint(database) {
     case 'mongodb':
       return ['MONGODB_URI=mongodb://localhost:27017/myapp'];
     case 'supabase':
-      return ['DATABASE_URL=<your Supabase connection string>'];
+      if (backend === 'fastapi') {
+        return ['DATABASE_URL=<Supabase connection string>?sslmode=verify-full&sslrootcert=./prod-ca-2021.crt'];
+      }
+      return ['DATABASE_URL=<your Supabase connection string>', 'DB_SSL_CA=<downloaded Supabase SSL certificate>'];
     default:
       return [];
   }

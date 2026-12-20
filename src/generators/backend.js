@@ -65,11 +65,10 @@ export async function generateBackend(answers, projectPath) {
       await fs.copy(envExample, envFile);
     }
 
-    // If using Supabase, add a comment to .env
+    // If using Supabase, add connection + SSL settings to .env
     if (database === 'supabase' && await fs.pathExists(envFile)) {
-      let envContent = await fs.readFile(envFile, 'utf-8');
-      envContent = `# Using Supabase - Update DATABASE_URL with your Supabase connection string\n` + envContent;
-      await fs.writeFile(envFile, envContent);
+      const envContent = await fs.readFile(envFile, 'utf-8');
+      await fs.writeFile(envFile, applySupabaseEnv(envContent, backend));
     }
 
     // Install dependencies
@@ -115,6 +114,40 @@ export async function generateBackend(answers, projectPath) {
     }
     throw new Error(`Failed to setup backend: ${error.message}`);
   }
+}
+
+/**
+ * Append Supabase settings to a backend .env. Certificate verification always
+ * stays on: Supabase's CA certificate is downloaded and referenced explicitly.
+ * @param {string} envContent - current .env contents
+ * @param {string} backend - 'express' | 'fastify' | 'fastapi'
+ * @returns {string}
+ */
+export function applySupabaseEnv(envContent, backend) {
+  const base = envContent.endsWith('\n') ? envContent : `${envContent}\n`;
+  const header = [
+    '',
+    '# Supabase: paste your connection string from Project Settings → Database',
+    '# and download the SSL certificate (Project Settings → Database → SSL) into this folder.',
+  ];
+
+  if (backend === 'fastapi') {
+    return base + [
+      ...header,
+      '# Append this to the end of the connection string:',
+      '#   ?sslmode=verify-full&sslrootcert=./prod-ca-2021.crt',
+      'DATABASE_URL=',
+      '',
+    ].join('\n');
+  }
+
+  return base + [
+    ...header,
+    'DATABASE_URL=',
+    'DB_SSL=true',
+    'DB_SSL_CA=./prod-ca-2021.crt',
+    '',
+  ].join('\n');
 }
 
 function createScopedLogger(externalLogger, phase) {

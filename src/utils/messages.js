@@ -31,7 +31,7 @@ export function showSuccessMessage(answers) {
       log.push(`     ${chalk.red(command)}`);
     }
     if (step.title.includes('backend/.env')) {
-      for (const hint of getEnvHint(database)) {
+      for (const hint of getEnvHint(database, backend)) {
         log.push(`     ${chalk.dim(hint)}`);
       }
     }

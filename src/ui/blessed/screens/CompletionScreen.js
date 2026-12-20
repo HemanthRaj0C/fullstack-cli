@@ -186,7 +186,7 @@ export function showCompletionScreen(options, onExit) {
       content += stepLine(index + 1, step.title);
       step.commands.forEach((cmd) => { content += commandLine(cmd); });
       if (step.title.includes('backend/.env')) {
-        getEnvHint(selections.database).forEach((hint) => { content += noteLine(hint); });
+        getEnvHint(selections.database, selections.backend).forEach((hint) => { content += noteLine(hint); });
       }
       if (step.title.startsWith('Start the backend')) content += noteLine(`→ Opens at ${BACKEND_URL}`);
       if (step.title.startsWith('Start the frontend') || step.title === 'Start the app') {
