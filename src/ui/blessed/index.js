@@ -14,6 +14,7 @@ import { runPreflightChecks } from '../../utils/preflight.js';
 import { backupExisting, restoreBackup, discardBackup } from '../../utils/safeOverwrite.js';
 import { generateFrontend } from '../../generators/frontend.js';
 import { generateBackend } from '../../generators/backend.js';
+import { removeNestedGit, writeRootFiles, initGit } from '../../generators/finalize.js';
 import fs from 'fs-extra';
 import path from 'path';
 
@@ -224,6 +225,11 @@ async function runGeneration(selections, options = {}) {
     // Step 4: Final setup
     progressUI.updateStep('backendStatus', 'running');
     progressUI.addLog('Finishing up...', 'info', 'backend');
+    await removeNestedGit(projectPath);
+    await writeRootFiles({ ...normalized, projectName }, projectPath);
+    progressUI.addLog('Wrote README.md and .gitignore', 'success', 'backend');
+    const gitResult = await initGit(projectPath);
+    progressUI.addLog(gitResult.message, gitResult.status === 'committed' ? 'success' : 'warning', 'backend');
     progressUI.updateStep('backendStatus', 'done');
 
     // Success: the old folder is no longer needed

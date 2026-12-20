@@ -5,9 +5,9 @@ import gradient from 'gradient-string';
 import boxen from 'boxen';
 import path from 'path';
 import fs from 'fs-extra';
-import { execa } from 'execa';
 import { generateFrontend } from '../generators/frontend.js';
 import { generateBackend } from '../generators/backend.js';
+import { removeNestedGit, writeRootFiles, initGit } from '../generators/finalize.js';
 import { showSuccessMessage } from '../utils/messages.js';
 import {
   PROJECT_NAME_ALLOWED_TEXT,
@@ -288,7 +288,7 @@ export async function createProject(projectName, options = {}) {
     await cleanupProject(projectPath);
 
     // ─── Step 6: Root files ────────────────────────────────
-    await createRootFiles(answers, projectPath);
+    await writeRootFiles(answers, projectPath);
 
     // ─── Step 7: Git ───────────────────────────────────────
     await initializeGit(projectPath);
@@ -352,117 +352,12 @@ async function cleanupFailedProject(projectPath) {
   }
 }
 
-async function createRootFiles(answers, projectPath) {
-  const frontendName = answers.frontend === 'nextjs'
-    ? 'Next.js'
-    : answers.frontend === 'react-vite'
-      ? 'React + Vite'
-      : 'SvelteKit';
-  const frontendLanguage = answers.language === 'ts' ? 'TypeScript' : 'JavaScript';
-
-  // Create root .gitignore
-  const gitignore = `# Dependencies
-node_modules/
-venv/
-.venv/
-
-# Environment
-.env
-.env.local
-.env.*.local
-
-# Build
-.next/
-dist/
-build/
-__pycache__/
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-`;
-
-  await fs.writeFile(path.join(projectPath, '.gitignore'), gitignore);
-
-  // Create root README
-  const readme = `# ${answers.projectName}
-
-Full-stack application generated with FullStack CLI.
-
-## Stack
-- **Frontend**: ${frontendName} (${frontendLanguage})
-- **Backend**: ${answers.backend === 'nextjs-api' ? 'Next.js API Routes' : answers.backend === 'express' ? 'Express' : answers.backend === 'fastify' ? 'Fastify' : 'FastAPI'}
-- **Database**: ${answers.database === 'none' ? 'None' : answers.database.charAt(0).toUpperCase() + answers.database.slice(1)}
-
-## Getting Started
-
-### Install Dependencies
-
-\`\`\`bash
-# Frontend
-cd frontend
-npm install
-
-${answers.backend !== 'nextjs-api' ? `# Backend
-cd ../backend
-${answers.backend === 'fastapi' ? 'pip install -r requirements.txt' : 'npm install'}` : ''}
-\`\`\`
-
-### Configure Environment
-
-${answers.backend !== 'nextjs-api' ? `1. Edit \`backend/.env\` with your database credentials` : ''}
-
-### Start Development
-
-\`\`\`bash
-${answers.backend !== 'nextjs-api' ? `# Terminal 1 - Backend
-cd backend
-${answers.backend === 'fastapi' ? 'uvicorn main:app --reload --port 5000' : 'npm run dev'}
-
-# Terminal 2 - Frontend` : '# Frontend'}
-cd frontend
-npm run dev
-\`\`\`
-
-### URLs
-- Frontend: http://localhost:3000
-${answers.backend !== 'nextjs-api' ? '- Backend: http://localhost:5000' : ''}
-${answers.backend !== 'nextjs-api' ? '- Health Check: http://localhost:5000/api/health' : ''}
-
-## Backend Status Indicator
-
-The frontend includes a visual indicator in the top-right corner showing backend connection status:
-- 🔄 **Checking** - Connecting to backend
-- ✅ **Connected** - Backend is running
-- ❌ **Disconnected** - Backend is not reachable
-`;
-
-  await fs.writeFile(path.join(projectPath, 'README.md'), readme);
-}
-
 async function cleanupProject(projectPath) {
   const spinner = createSpinner('Cleaning up...');
   spinner.start();
-  
+
   try {
-    // Remove .git from frontend (created by create-next-app, create-vite, etc.)
-    const frontendGit = path.join(projectPath, 'frontend', '.git');
-    if (await fs.pathExists(frontendGit)) {
-      await fs.remove(frontendGit);
-    }
-    
-    // Remove .git from backend (already done in backend.js, but just in case)
-    const backendGit = path.join(projectPath, 'backend', '.git');
-    if (await fs.pathExists(backendGit)) {
-      await fs.remove(backendGit);
-    }
-    
+    await removeNestedGit(projectPath);
     spinner.succeed(chalk.dim('Project cleaned up'));
   } catch (error) {
     spinner.warn(chalk.red('Cleanup warning: ' + error.message));
@@ -472,14 +367,11 @@ async function cleanupProject(projectPath) {
 async function initializeGit(projectPath) {
   const spinner = createSpinner('Initializing git repository...');
   spinner.start();
-  
-  try {
-    await execa('git', ['init'], { cwd: projectPath });
-    await execa('git', ['add', '.'], { cwd: projectPath });
-    await execa('git', ['commit', '-m', 'Initial commit from FullStack CLI'], { cwd: projectPath });
-    
-    spinner.succeed(chalk.dim('Git repository initialized'));
-  } catch (error) {
-    spinner.warn(chalk.red('Git init skipped: ' + error.message));
+
+  const result = await initGit(projectPath);
+  if (result.status === 'committed') {
+    spinner.succeed(chalk.dim(result.message));
+  } else {
+    spinner.warn(chalk.red(result.message));
   }
 }
