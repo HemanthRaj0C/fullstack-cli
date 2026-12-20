@@ -23,10 +23,10 @@ let exitResolver = null;
 
 /**
  * Clean exit - cleanup screen and exit process so terminal is fully restored.
- * Calling process.exit(0) is required to ensure the alternate screen buffer
+ * Calling process.exit() is required to ensure the alternate screen buffer
  * is fully released, which restores animated shell prompts (Starship, etc.).
  */
-function exitTUI() {
+function exitTUI(code = 0) {
   cleanup();
   if (exitResolver) {
     exitResolver();
@@ -34,7 +34,7 @@ function exitTUI() {
   }
   // Force process exit so the terminal is fully restored — without this,
   // the alternate screen buffer may linger, breaking shell prompt animations.
-  process.exit(0);
+  process.exit(code);
 }
 
 /**
@@ -57,7 +57,7 @@ export async function fullscreen(options = {}) {
     // Handle cleanup on exit signals
     const handleExit = () => {
       exitTUI();
-      // exitTUI() already calls process.exit(0)
+      // exitTUI() already calls process.exit()
     };
 
     process.on('SIGINT', handleExit);
@@ -261,20 +261,25 @@ async function runGeneration(selections, options = {}) {
     );
 
   } catch (err) {
-    // Cleanup on failure
+    // Cleanup on failure; remember what actually happened for the error screen
+    let cleanupOutcome = 'none';
     if (backupPath) {
       try {
         await restoreBackup(projectPath, backupPath);
+        cleanupOutcome = 'restored';
         progressUI.addLog('Restored your original folder', 'info', 'frontend');
       } catch (restoreErr) {
+        cleanupOutcome = 'restore-failed';
         progressUI.addLog(`Could not restore original folder (saved at ${backupPath}): ${restoreErr.message}`, 'warning', 'frontend');
       }
     } else if (projectCreatedByRun && await fs.pathExists(projectPath)) {
       progressUI.addLog('Cleaning up failed project...', 'warning', 'frontend');
       try {
         await fs.remove(projectPath);
+        cleanupOutcome = 'removed';
         progressUI.addLog('Cleaned up project directory', 'info', 'frontend');
       } catch (cleanupErr) {
+        cleanupOutcome = 'cleanup-failed';
         progressUI.addLog(`Failed to cleanup: ${cleanupErr.message}`, 'warning', 'frontend');
       }
     }
@@ -300,6 +305,7 @@ async function runGeneration(selections, options = {}) {
       {
         error: err.message,
         step: failedStep,
+        cleanup: cleanupOutcome,
       },
       () => {
         // User wants to retry - restart from selection
@@ -308,15 +314,15 @@ async function runGeneration(selections, options = {}) {
             await runGeneration(newSelections);
           },
           () => {
-            exitTUI();
+            exitTUI(1); // cancelled after a failed run
           },
           projectName,        // pre-fill project name from failed attempt
           selections.language // preserve language choice on retry
         );
       },
       () => {
-        // User wants to exit
-        exitTUI();
+        // User exits after a failure: non-zero so scripts/CI see it
+        exitTUI(1);
       }
     );
   } finally {

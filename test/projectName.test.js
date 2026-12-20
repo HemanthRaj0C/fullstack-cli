@@ -21,3 +21,20 @@ test('CLI names with symbols have them stripped', () => {
 test('a name with nothing usable is rejected', () => {
   assert.equal(resolveProjectNameInput('@@@', { autoSanitize: true }).ok, false);
 });
+
+test('describeProjectNameError matches classic rules and suggests a fix', async () => {
+  const { describeProjectNameError } = await import('../src/utils/projectName.js');
+  assert.equal(describeProjectNameError('my-app'), null);
+  assert.match(describeProjectNameError('-app'), /must start with a letter or number.*Try: app/);
+  assert.match(describeProjectNameError('a'.repeat(51)), /50 characters/);
+  assert.match(describeProjectNameError(''), /required/);
+});
+
+test('prefillProjectName sanitizes CLI names for the TUI input', async () => {
+  const { prefillProjectName } = await import('../src/utils/projectName.js');
+  assert.equal(prefillProjectName('-bad'), 'bad');
+  assert.equal(prefillProjectName('My App'), 'My-App');
+  assert.equal(prefillProjectName(undefined), '');
+  assert.equal(prefillProjectName('@@@'), '');
+  assert.equal(prefillProjectName('a'.repeat(60)).length <= 50, true);
+});

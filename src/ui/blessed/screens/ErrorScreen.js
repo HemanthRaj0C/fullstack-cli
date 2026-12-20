@@ -14,9 +14,29 @@ import { getScreen, render } from '../screen.js';
  * @param {Function} onRetry - Callback when user wants to retry
  * @param {Function} onExit - Callback when user exits
  */
+/**
+ * Footer text that only claims a cleanup that actually happened.
+ * @param {'none'|'removed'|'cleanup-failed'|'restored'|'restore-failed'} cleanup
+ * @returns {string}
+ */
+export function getCleanupFooter(cleanup) {
+  switch (cleanup) {
+    case 'removed':
+      return 'We cleaned up the partially generated project';
+    case 'restored':
+      return 'Your original folder was restored';
+    case 'cleanup-failed':
+      return 'We could not remove the partially generated project; delete it before retrying';
+    case 'restore-failed':
+      return 'We could not restore your original folder; see the log above for where it was saved';
+    default:
+      return 'Nothing was changed on disk';
+  }
+}
+
 export function showErrorScreen(options, onRetry, onExit) {
   const screen = getScreen();
-  const { error, step = 'unknown' } = options;
+  const { error, step = 'unknown', cleanup = 'none' } = options;
   const screenWidth = screen.width;
   const screenHeight = screen.height;
   
@@ -180,7 +200,7 @@ export function showErrorScreen(options, onRetry, onExit) {
     parent: footer,
     top: 0,
     left: 2,
-    content: `{#ffffff-fg}${icons.warning}{/#ffffff-fg} {gray-fg}Don't worry, we cleaned up the failed project directory{/gray-fg}`,
+    content: `{#ffffff-fg}${icons.warning}{/#ffffff-fg} {gray-fg}${getCleanupFooter(cleanup)}{/gray-fg}`,
     tags: true,
   });
 

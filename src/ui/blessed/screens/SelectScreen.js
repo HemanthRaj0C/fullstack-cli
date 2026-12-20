@@ -10,6 +10,7 @@ import path from 'path';
 import { colors, icons, labels } from '../theme.js';
 import { getScreen, render } from '../screen.js';
 import { displayName } from '../../../utils/meta.js';
+import { describeProjectNameError, prefillProjectName } from '../../../utils/projectName.js';
 import { getFrontendChoices, getLanguageChoices, getBackendChoices, getDatabaseChoices } from '../../../utils/stack.js';
 
 // Animation frames
@@ -29,7 +30,9 @@ const WHITE = '#ffffff';
  * @param {string}   [initialProjectName] - Pre-filled project name (optional)
  * @param {string}   [initialLanguage] - Pre-selected frontend language (optional: js | ts)
  */
-export function showSelectScreen(onComplete, onCancel, initialProjectName, initialLanguage) {
+export function showSelectScreen(onComplete, onCancel, rawInitialProjectName, initialLanguage) {
+  // Names from the command line may contain characters the input would reject
+  const initialProjectName = prefillProjectName(rawInitialProjectName);
   const screen = getScreen();
   const screenWidth = screen.width;
   const screenHeight = screen.height;
@@ -305,12 +308,9 @@ export function showSelectScreen(onComplete, onCancel, initialProjectName, initi
     }
   }
 
+  // Same rules as classic mode (src/utils/projectName.js)
   function validateName(input) {
-    if (!input || input.trim() === '') return 'Project name cannot be empty';
-    if (!/^[a-zA-Z0-9_-]+$/.test(input.trim())) {
-      return 'Only letters, numbers, dashes and underscores allowed (no spaces)';
-    }
-    return null;
+    return describeProjectNameError(input);
   }
 
   function ellipsize(value, maxLen) {
