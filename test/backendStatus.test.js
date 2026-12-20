@@ -65,3 +65,35 @@ test('warns instead of corrupting when no JSX return is found', async () => {
     `expected a warning, got ${JSON.stringify(logs)}`
   );
 });
+
+const routeCases = [
+  { name: 'js, app/', fixture: 'next-app', rel: 'app/page.js', ts: false, route: 'app/api/health/route.js', loader: 'js' },
+  { name: 'ts, src/app', fixture: 'next-app-ts', rel: 'src/app/page.tsx', ts: true, route: 'src/app/api/health/route.ts', loader: 'ts' },
+];
+
+for (const c of routeCases) {
+  test(`creates health route for integrated Next (${c.name})`, async () => {
+    const { dir } = await makeTempProject(c.fixture, c.rel);
+    await injectBackendStatus(dir, 'nextjs', c.ts, true, '/api/health');
+
+    const routeFile = `${dir}/${c.route}`;
+    assert.ok(await fs.pathExists(routeFile), `missing ${c.route}`);
+    const code = await fs.readFile(routeFile, 'utf8');
+    assert.match(code, /export async function GET\(\)/);
+    assert.match(code, /status: 'ok'/);
+    await assertParses(code, c.loader);
+  });
+}
+
+test('does not create a health route when Next uses a separate backend', async () => {
+  const { dir } = await makeTempProject('next-app', 'app/page.js');
+  await injectBackendStatus(dir, 'nextjs', false, false, BACKEND_URL);
+  assert.equal(await fs.pathExists(`${dir}/app/api/health`), false);
+});
+
+test('keeps an existing health route untouched', async () => {
+  const { dir } = await makeTempProject('next-app', 'app/page.js');
+  await fs.outputFile(`${dir}/app/api/health/route.js`, '// mine\n');
+  await injectBackendStatus(dir, 'nextjs', false, true, '/api/health');
+  assert.equal(await fs.readFile(`${dir}/app/api/health/route.js`, 'utf8'), '// mine\n');
+});

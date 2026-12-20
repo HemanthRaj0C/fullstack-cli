@@ -82,6 +82,11 @@ async function injectNextJS(frontendPath, isTypeScript, isIntegrated) {
     componentCode
   );
 
+  // Integrated backend: the badge polls /api/health, so the route must exist.
+  if (isIntegrated) {
+    await writeNextHealthRoute(targetDir, isTypeScript);
+  }
+
   // Try to modify page file
   // create-next-app uses .js/.ts (not .jsx/.tsx), so try both
   const pageExts = isTypeScript ? ['page.tsx', 'page.ts'] : ['page.jsx', 'page.js'];
@@ -279,6 +284,24 @@ export default function BackendStatus() {
   )
 }
 `;
+}
+
+const NEXT_HEALTH_ROUTE = `export async function GET() {
+  return Response.json({
+    status: 'ok',
+    message: 'Backend is running!',
+    timestamp: new Date().toISOString(),
+  })
+}
+`;
+
+/** Create <appDir>/api/health/route.(ts|js) unless the user already has one. */
+async function writeNextHealthRoute(appDir, isTypeScript) {
+  const routeDir = path.join(appDir, 'api', 'health');
+  const existing = await findFirstFile(routeDir, ['route.ts', 'route.js', 'route.tsx', 'route.jsx']);
+  if (existing) return;
+
+  await fs.outputFile(path.join(routeDir, isTypeScript ? 'route.ts' : 'route.js'), NEXT_HEALTH_ROUTE);
 }
 
 async function modifyNextJSPage(pageFile) {
