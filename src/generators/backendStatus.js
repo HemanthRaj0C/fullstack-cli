@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs-extra';
 import { silentReporter } from '../engine/reporter.js';
-import { insertAfterFirstJsxOpenTag } from './jsxInject.js';
+import { insertIntoPage } from './jsxInject.js';
 
 /**
  * Add the BackendStatus badge to a freshly scaffolded frontend. Never throws:
@@ -35,7 +35,7 @@ export async function injectBackendStatus(frontendPath, framework, isTypeScript,
  * no safe spot.
  */
 function addBackendStatusToJsx(content, filePath, addImport) {
-  const injected = insertAfterFirstJsxOpenTag(content, '<BackendStatus />');
+  const injected = insertIntoPage(content, '<BackendStatus />');
   if (injected === null) {
     throw new Error(`could not find a place to insert <BackendStatus /> in ${path.basename(filePath)}`);
   }
