@@ -17,8 +17,5 @@ await fs.ensureDir(cwd);
 const [projectName, language] = process.argv.slice(2);
 const result = await runUI({ given: { projectName, language }, cwd });
 if (result.status === 'interrupted') process.exit(result.exitCode);
-if (result.status === 'failed') {
-  console.error(`\n${result.error.message}`);
-  process.exit(1);
-}
-console.log(`\nCreated in ${path.join(cwd, result.answers.projectName)}`);
+if (result.status === 'failed') process.exit(1);
+console.log(`(dev:new) Created in ${path.join(cwd, result.answers.projectName)}`);

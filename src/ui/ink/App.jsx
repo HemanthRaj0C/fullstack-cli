@@ -1,10 +1,14 @@
+import { isDeepStrictEqual } from 'node:util';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Box, Static, useApp, useInput } from 'ink';
 import { createReporter } from '../../engine/reporter.js';
 import { VERSION } from '../../utils/meta.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
 import { initialProgress, updateProgress } from '../progress.js';
+import { Failure } from './components/Failure.jsx';
+import { Finish } from './components/Finish.jsx';
 import { Running } from './components/Running.jsx';
+import { Select } from './components/Select.jsx';
 import { StepLine } from './components/StepLine.jsx';
 import { Welcome } from './components/Welcome.jsx';
 import { text } from './theme.js';
@@ -20,6 +24,8 @@ export function History({ items }) {
       {({ kind, ...item }, i) => {
         if (kind === 'welcome') return <Box key={i} marginY={1}><Welcome version={VERSION} /></Box>;
         if (kind === 'answers') return <Box key={i} marginBottom={1}><Answers {...item} /></Box>;
+        if (kind === 'finish') return <Finish key={i} {...item} />;
+        if (kind === 'failure') return <Failure key={i} {...item} />;
         return <StepLine key={i} status={item.status} detail={item.detail}>{item.label}</StepLine>;
       }}
     </Static>
@@ -27,7 +33,8 @@ export function History({ items }) {
 }
 
 /**
- * The whole interactive run: questions, then progress.
+ * The whole interactive run: questions, progress, then the finish or error
+ * screen. After an error the user can go round again.
  * @param {object} props
  * @param {object} props.given - answers from the command line
  * @param {(name: string) => boolean} props.folderExists
@@ -38,17 +45,22 @@ export function History({ items }) {
  */
 export function App({ given, folderExists, generate, stopChildren, onResult, onReady }) {
   const { exit } = useApp();
-  const [answered, setAnswered] = useState(null); // { answers, notice }
+  const [printed, setPrinted] = useState([{ kind: 'welcome' }]); // everything above this run's progress
+  // The questions to ask now, or null while generating. id: a fresh Wizard each time.
+  const [asking, setAsking] = useState({ id: 0, given });
+  const [failed, setFailed] = useState(null); // { answers, error } while asking what to do
   const [progress, dispatch] = useReducer(updateProgress, initialProgress);
-  const [ending, setEnding] = useState(null); // { result, line? }
+  const [ending, setEnding] = useState(null); // { result, item? }
+  const round = useRef(0);
+  const lastAnswers = useRef(null);
   const controller = useRef(null); // set while generating
   const ended = useRef(false);
 
   // Only the first ending counts, e.g. when a second ctrl+c did not wait
-  const end = (result, line) => {
+  const end = (result, item) => {
     if (ended.current) return;
     ended.current = true;
-    setEnding({ result, line });
+    setEnding({ result, item });
   };
 
   // An effect, so the last lines are drawn before the app goes away
@@ -59,20 +71,34 @@ export function App({ given, folderExists, generate, stopChildren, onResult, onR
   }, [ending]);
 
   const run = async (answers, notice) => {
-    setAnswered({ answers, notice });
+    setAsking(null);
+    // "Try again" keeps the answers, so there is no need to print them again
+    if (!isDeepStrictEqual(answers, lastAnswers.current)) {
+      setPrinted((items) => [...items, { kind: 'answers', answers, notice }]);
+    }
+    lastAnswers.current = answers;
+
     controller.current = new AbortController();
     const { signal } = controller.current;
     const reporter = createReporter((event) => dispatch({ ...event, at: Date.now() }));
     try {
       await generate(normalizeStackSelection(answers).normalized, { reporter, signal });
-      end({ status: 'created', answers });
+      end({ status: 'created', answers }, { kind: 'finish', answers });
     } catch (error) {
-      if (!error.cancelled) {
-        end({ status: 'failed', error, answers });
+      if (error.cancelled) {
+        end({ status: 'interrupted' }, { kind: 'line', status: 'warning', label: text.stopped, detail: text.cleanup[error.cleanup](error) });
         return;
       }
-      end({ status: 'interrupted' }, { status: 'warning', label: text.stopped, detail: text.cleanup[error.cleanup](error) });
+      controller.current = null;
+      setFailed({ answers, error });
     }
+  };
+
+  const goAgain = (questions) => {
+    setPrinted(items); // keep this run's lines: <Static> can only ever grow
+    dispatch({ type: 'reset' });
+    setFailed(null);
+    setAsking({ id: ++round.current, ...questions });
   };
 
   const interrupt = () => {
@@ -98,16 +124,31 @@ export function App({ given, folderExists, generate, stopChildren, onResult, onR
   });
 
   const items = [
-    { kind: 'welcome' },
-    ...(answered ? [{ kind: 'answers', ...answered }] : []),
-    ...[...progress.lines, ...(ending?.line ? [ending.line] : [])].map((line) => ({ kind: 'line', ...line })),
+    ...printed,
+    ...progress.lines.map((line) => ({ kind: 'line', ...line })),
+    ...(failed ? [{ kind: 'failure', error: failed.error }] : []),
+    ...(ending?.item ? [ending.item] : []),
   ];
 
   return (
     <>
       <History items={items} />
-      {!answered && <Wizard given={given} folderExists={folderExists} onDone={run} />}
-      {answered && !ending && <Running progress={progress} />}
+      {!ending && asking && (
+        <Wizard key={asking.id} given={asking.given} initial={asking.initial} folderExists={folderExists} onDone={run} />
+      )}
+      {!ending && !asking && !failed && <Running progress={progress} />}
+      {!ending && failed && (
+        <Select
+          label={text.failed.question}
+          choices={[
+            // Through the questions again: they ask only if the folder is now in the way
+            { name: text.failed.retry, value: () => goAgain({ given: failed.answers }) },
+            { name: text.failed.change, value: () => goAgain({ given: {}, initial: failed.answers }) },
+            { name: text.failed.quit, value: () => end({ status: 'failed', ...failed }) },
+          ]}
+          onSelect={(action) => action()}
+        />
+      )}
     </>
   );
 }

@@ -22,10 +22,12 @@ export const initialProgress = { lines: [], current: null, stopping: false };
 /**
  * @param {typeof initialProgress} state
  * @param {object} event - an engine event (see engine/reporter.js) plus `at`,
- *   the time in ms; or { type: 'stopping' } when the user cancelled
+ *   the time in ms; or { type: 'stopping' } when the user cancelled, or
+ *   { type: 'reset' } before another run
  */
 export function updateProgress(state, event) {
   const { type, step, message } = event;
+  if (type === 'reset') return initialProgress;
   if (type === 'stopping') return { ...state, stopping: true };
   // From here on, things fail because they were stopped. That is not news.
   if (state.stopping) return state;

@@ -10,10 +10,10 @@ import { describeProjectNameError, prefillProjectName, resolveProjectNameInput }
 import { QUESTIONS, nextQuestion, previousQuestion } from '../questions.js';
 
 /** Clean up a name from the command line. If that fails, ask, and say why. */
-function start({ given, folderExists }) {
+function start({ given, initial, folderExists }) {
   let { projectName } = given;
   let notice = null;
-  let typed = '';
+  let typed = initial.projectName ?? '';
   if (projectName) {
     const name = resolveProjectNameInput(projectName, { autoSanitize: true });
     if (name.wasSanitized) notice = text.nameChanged(name.original, name.value);
@@ -24,7 +24,7 @@ function start({ given, folderExists }) {
     projectName = name.value;
   }
   const known = { ...given, projectName: projectName || undefined };
-  return { given: known, notice, ...nextQuestion(0, { projectName: typed }, { given: known, folderExists }) };
+  return { given: known, notice, ...nextQuestion(0, { ...initial, projectName: typed }, { given: known, folderExists }) };
 }
 
 /** The questions answered so far, one line each. */
@@ -44,11 +44,12 @@ export function Answers({ answers, notice, count = QUESTIONS.length }) {
  * Asks everything needed to create a project. Answered questions become one line.
  * @param {object} props
  * @param {object} [props.given] - answers that are already known, e.g. from the command line
+ * @param {object} [props.initial] - earlier answers, asked again but already selected
  * @param {(name: string) => boolean} props.folderExists
  * @param {(answers: object, notice: string | null) => void} props.onDone - notice: shown above the answers
  */
-export function Wizard({ given = {}, folderExists, onDone }) {
-  const [state, setState] = useState(() => start({ given, folderExists }));
+export function Wizard({ given = {}, initial = {}, folderExists, onDone }) {
+  const [state, setState] = useState(() => start({ given, initial, folderExists }));
   const { index, answers, notice } = state;
   const context = { given: state.given, folderExists };
   const question = QUESTIONS[index];

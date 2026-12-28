@@ -1,4 +1,5 @@
 import { execa } from 'execa';
+import { getFrontendNodeError } from './nodeVersion.js';
 
 async function commandExists(command, args = ['--version']) {
   try {
@@ -19,7 +20,10 @@ async function resolveFirstAvailable(candidates) {
   return null;
 }
 
-export async function runPreflightChecks(answers) {
+export async function runPreflightChecks(answers, { nodeVersion = process.versions.node } = {}) {
+  const nodeError = getFrontendNodeError(answers.frontend, nodeVersion);
+  if (nodeError) throw new Error(nodeError);
+
   const required = [
     { label: 'git', command: 'git', args: ['--version'] },
     { label: 'npm', command: 'npm', args: ['--version'] },

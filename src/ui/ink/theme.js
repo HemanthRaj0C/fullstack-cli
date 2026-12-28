@@ -88,6 +88,16 @@ export const text = {
   },
   stopping: { verb: 'Stopping', subject: 'and cleaning up', hint: 'ctrl+c again to quit right now' },
   stopped: 'Stopped',
+  finish: {
+    title: (name) => `${name} is ready`,
+    star: 'Like it? A star helps: github.com/HemanthRaj0C/fullstack-cli',
+  },
+  failed: {
+    question: 'What now?',
+    retry: 'Try again',
+    change: 'Change my answers',
+    quit: 'Quit',
+  },
   /** What happened to the project folder after a run that did not finish. */
   cleanup: {
     none: () => 'Nothing was changed.',
