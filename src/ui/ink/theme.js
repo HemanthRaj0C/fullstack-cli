@@ -1,0 +1,65 @@
+/**
+ * Everything visual lives here. To restyle the CLI, change this file only:
+ * components must not contain colours, symbols or shared text of their own.
+ */
+
+/** Props for Ink's <Text>: <Text {...styles.accent}>. */
+export const styles = {
+  // Not #ff4d4d: terminals with 256 colours round that one to pink
+  accent: { color: '#ff4c4c' },
+  title: { bold: true },
+  text: {},
+  muted: { color: 'gray' },
+  success: {},
+  warning: { color: 'yellow' },
+  error: { color: 'red', bold: true },
+};
+
+/** Ink border style name, and its colour. */
+export const border = { style: 'round', color: styles.muted.color };
+
+/** Symbols. Each must be one column wide in every terminal, which rules out ⚠ ✔ ✖. */
+export const glyphs = {
+  brand: '✻',
+  answered: '●',
+  asking: '◆',
+  pointer: '❯',
+  success: '✓',
+  error: '✗',
+  warning: '!',
+  log: '⎿',
+  separator: '·',
+  ellipsis: '…',
+};
+
+export const spinner = {
+  frames: ['✶', '✸', '✹', '✺', '✹', '✸'],
+  intervalMs: 120,
+  /** Shown as "Brewing the frontend…". One is picked per step. */
+  verbs: [
+    'Brewing',
+    'Summoning',
+    'Assembling',
+    'Conjuring',
+    'Wiring up',
+    'Untangling',
+    'Polishing',
+    'Bribing',
+    'Caffeinating',
+    'Negotiating with',
+    'Sweet-talking',
+    'Forging',
+  ],
+};
+
+export const text = {
+  name: 'fs-cli',
+  tagline: 'Scaffolding so fast, it feels illegal.',
+  hints: {
+    move: '↑↓ to move',
+    select: 'enter to select',
+    submit: 'enter to continue',
+    back: 'esc to go back',
+    quit: 'ctrl+c to quit',
+  },
+};

@@ -56,10 +56,14 @@
     "figures": "^6.1.0",
     "fs-extra": "^11.2.0",
     "gradient-string": "^3.0.0",
+    "ink": "^8.0.0",
     "inquirer": "^9.2.12",
-    "ora": "^8.0.1"
+    "ora": "^8.0.1",
+    "react": "^19.3.1"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "ink-testing-library": "^4.0.0",
+    "string-width": "^8.3.0"
   }
 }
