@@ -49,9 +49,10 @@ export function History({ items }) {
  * @param {() => void} props.stopChildren - passes ctrl+c on to the programs we started
  * @param {(result: object) => void} [props.onResult] - see runUI() for the results
  * @param {(interrupt: () => void) => void} [props.onReady] - gets a function that does what ctrl+c does
+ * @param {() => number | null} [props.countProject] - called once when a project is finished; returns how many there are now
  * @param {Date} [props.now] - when the app was started
  */
-export function App({ given, folderExists, generate, stopChildren, onResult, onReady, now = new Date() }) {
+export function App({ given, folderExists, generate, stopChildren, onResult, onReady, countProject = () => null, now = new Date() }) {
   const { exit } = useApp();
   const [printed, setPrinted] = useState([{ kind: 'welcome', now }]); // everything above this run's progress
   // The questions to ask now, or null while generating. id: a fresh Wizard each time.
@@ -91,7 +92,7 @@ export function App({ given, folderExists, generate, stopChildren, onResult, onR
     const reporter = createReporter((event) => dispatch({ ...event, at: Date.now() }));
     try {
       await generate(normalizeStackSelection(answers).normalized, { reporter, signal });
-      end({ status: 'created', answers }, { kind: 'finish', answers });
+      end({ status: 'created', answers }, { kind: 'finish', answers, count: countProject() });
     } catch (error) {
       if (error.cancelled) {
         end({ status: 'interrupted' }, { kind: 'line', status: 'warning', label: text.stopped, detail: text.cleanup[error.cleanup](error) });

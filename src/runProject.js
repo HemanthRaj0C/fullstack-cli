@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import { isInteractive } from './cliOptions.js';
 import { generateProject } from './engine/generateProject.js';
 import { disableColorIfAsked } from './utils/noColor.js';
+import { countProject } from './utils/projectCount.js';
 
 export const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 /** Give up waiting for stopped installs after this long. */
@@ -43,7 +44,7 @@ export async function runProject({ given = {}, cwd = process.cwd() } = {}) {
   let result;
   if (isInteractive()) {
     const { runUI } = await withoutColorIfAsked(() => import('./ui/ink/run.jsx'));
-    result = await runUI({ given, ...engine });
+    result = await runUI({ given, countProject: () => countProject(), ...engine });
   } else {
     const { runPlain } = await import('./ui/plain.js');
     result = await runWithSignals((signal) => runPlain({ given, signal, ...engine }));

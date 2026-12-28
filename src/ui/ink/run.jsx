@@ -18,11 +18,12 @@ function stopChildren() {
  * @param {object} options.given - answers from the command line
  * @param {(name: string) => boolean} options.folderExists
  * @param {Function} options.generate - see App
+ * @param {Function} [options.countProject] - see App
  * @returns {Promise<{status: 'created', answers: object}
  *   | {status: 'failed', answers: object, error: Error}
  *   | {status: 'interrupted', exitCode: number}>}
  */
-export async function runUI({ given, folderExists, generate }) {
+export async function runUI({ given, folderExists, generate, countProject }) {
   let interrupt = () => {};
   let exitCode = SIGNAL_EXIT_CODES.SIGINT;
 
@@ -39,6 +40,7 @@ export async function runUI({ given, folderExists, generate }) {
       folderExists={folderExists}
       generate={generate}
       stopChildren={stopChildren}
+      countProject={countProject}
       onReady={(fn) => { interrupt = fn; }}
     />,
     { exitOnCtrlC: false }

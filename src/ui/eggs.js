@@ -32,3 +32,8 @@ export function spinnerVerb(first, elapsedMs) {
   const { verbs, verbMs } = spinner;
   return verbs[(first + Math.floor(elapsedMs / verbMs)) % verbs.length];
 }
+
+/** @param {number | null} [count] - finished projects so far @returns {string | null} thanks for the 10th one */
+export function thankYou(count) {
+  return count === 10 ? text.eggs.tenth : null;
+}

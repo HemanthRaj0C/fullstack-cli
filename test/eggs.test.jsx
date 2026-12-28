@@ -6,7 +6,7 @@ import { render } from 'ink-testing-library';
 import { App, History } from '../src/ui/ink/App.jsx';
 import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
 import { Answers } from '../src/ui/ink/Wizard.jsx';
-import { isSnowing, nameRemark, nightRemark, spinnerVerb } from '../src/ui/eggs.js';
+import { isSnowing, nameRemark, nightRemark, spinnerVerb, thankYou } from '../src/ui/eggs.js';
 import { Running } from '../src/ui/ink/components/Running.jsx';
 import { spinner, text } from '../src/ui/ink/theme.js';
 import { runPlain } from '../src/ui/plain.js';
@@ -136,6 +136,46 @@ test('a long step moves on to the next word by itself', (t) => {
 
 test('"Stopping" stays "Stopping"', () => {
   assert.match(running(25_000, true), /^Stopping /);
+});
+
+// ── the 10th project ──
+const finish = async (count, generate = async () => {}) => {
+  let counted = 0;
+  const results = [];
+  const app = render(<App
+    given={{ projectName: 'shop', ...STACK }} folderExists={() => false} generate={generate} stopChildren={() => {}}
+    onResult={(result) => results.push(result)} countProject={() => { counted++; return count; }}
+  />);
+  const shown = () => strip(app.frames.join('\n'));
+  for (let i = 0; !results.length && !/What now/.test(shown()); i++) {
+    if (i > 1000) assert.fail('timed out');
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+  }
+  app.unmount();
+  return { counted, shown: shown() };
+};
+
+test('only the 10th project gets a thank-you', async () => {
+  for (const count of [1, 9, 11, 20, 100, null, undefined]) assert.equal(thankYou(count), null, String(count));
+  assert.ok(thankYou(10));
+  for (const [count, shown] of [[9, false], [10, true], [11, false], [null, false]]) {
+    const run = await finish(count);
+    assert.equal(run.shown.includes(thankYou(10)), shown, String(count));
+    assert.equal(run.counted, 1);
+  }
+});
+
+test('a project that failed does not count', async () => {
+  const run = await finish(10, async () => { throw Object.assign(new Error('boom'), { cleanup: 'removed' }); });
+  assert.equal(run.counted, 0);
+});
+
+test('the thank-you fits every width', () => {
+  for (const columns of [40, 80, 120]) {
+    const out = draw(<History items={[{ kind: 'finish', answers: { projectName: 'shop', ...STACK }, count: 10 }]} />, columns);
+    assert.ok(out.split('\n').map((l) => l.trim()).join(' ').includes(thankYou(10)));
+    for (const line of out.split('\n')) assert.ok(stringWidth(line.trimEnd()) <= columns, line);
+  }
 });
 
 // ── CI and pipes ──

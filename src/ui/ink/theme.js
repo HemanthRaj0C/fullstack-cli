@@ -109,6 +109,7 @@ export const text = {
       sudo: "Nice try. You're still not root.",
     },
     night: 'Still up? The bugs will wait until morning. Go to sleep.',
+    tenth: "That's project number 10. Thank you for sticking around!",
     coffee: {
       steam: [
         '   ( (',

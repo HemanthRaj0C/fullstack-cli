@@ -12,6 +12,7 @@ import { Spinner } from '../src/ui/ink/components/Spinner.jsx';
 import { Select } from '../src/ui/ink/components/Select.jsx';
 import { TextInput } from '../src/ui/ink/components/TextInput.jsx';
 import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
+import { Finish } from '../src/ui/ink/components/Finish.jsx';
 import { HintFooter } from '../src/ui/ink/components/HintFooter.jsx';
 import { spinner, styles } from '../src/ui/ink/theme.js';
 import { nameRemark, nightRemark, spinnerVerb } from '../src/ui/eggs.js';
@@ -54,6 +55,7 @@ const FINISHED = [
     <Box marginTop={1}><Welcome version={VERSION} remark={nightRemark(new Date(2026, 0, 1, 3))} /></Box>
     <Box marginTop={1}><Welcome version={VERSION} snow /></Box>
     <Coffee />
+    <Finish count={10} answers={{ projectName: 'my-app', frontend: 'nextjs', language: 'ts', backend: 'nextjs-api', database: 'none' }} />
   </Section>,
 ];
 
