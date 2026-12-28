@@ -4,6 +4,7 @@ import stringWidth from 'string-width';
 import { renderToString } from 'ink';
 import { render } from 'ink-testing-library';
 import { App, History } from '../src/ui/ink/App.jsx';
+import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
 import { Answers } from '../src/ui/ink/Wizard.jsx';
 import { isSnowing, nameRemark, nightRemark } from '../src/ui/eggs.js';
 import { text } from '../src/ui/ink/theme.js';
@@ -100,6 +101,16 @@ test('a December night has both snow and the sleep line', () => {
   const out = welcome(new Date(2026, 11, 24, 3), 80).filter(Boolean);
   assert.ok(out.some((l) => l.includes(text.eggs.night)));
   assert.match(out[0], /^[ *·]+$/);
+});
+
+// ── coffee ──
+test('the coffee cup keeps its shape and fits every width', () => {
+  for (const columns of [30, 40, 80, 120]) {
+    const lines = draw(<Coffee />, columns).split('\n');
+    for (const row of text.eggs.coffee.cup) assert.ok(lines.some((l) => l.includes(row.trimEnd())), row);
+    for (const line of lines) assert.ok(stringWidth(line.trimEnd()) <= columns, line);
+    assert.ok(lines.map((l) => l.trim()).join(' ').includes(text.eggs.coffee.line));
+  }
 });
 
 // ── CI and pipes ──

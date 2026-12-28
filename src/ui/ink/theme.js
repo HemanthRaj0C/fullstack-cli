@@ -106,6 +106,19 @@ export const text = {
       sudo: "Nice try. You're still not root.",
     },
     night: 'Still up? The bugs will wait until morning. Go to sleep.',
+    coffee: {
+      steam: [
+        '   ( (',
+        '    ) )',
+      ],
+      cup: [
+        ' ........',
+        ' |      |]',
+        ' \\      /',
+        "  `----'",
+      ],
+      line: 'Coffee is ready. Your code is not.',
+    },
     // Above and below the welcome box. Only * and ·: ❄ is two columns wide in
     // some terminals. No wider than the box.
     snow: [

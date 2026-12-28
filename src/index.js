@@ -1,6 +1,6 @@
 import { Command } from 'commander';
-import { addOptions, toGiven } from './cliOptions.js';
-import { runProject } from './runProject.js';
+import { addOptions, isInteractive, toGiven } from './cliOptions.js';
+import { makeCoffee, runProject } from './runProject.js';
 import { VERSION } from './utils/meta.js';
 
 const program = addOptions(new Command('create-fs-cli'))
@@ -19,6 +19,11 @@ Examples:
   npx create-fs-cli@latest my-app js --frontend react-vite --backend express
 `)
   .action(async (projectName, language, options) => {
+    if (options.coffee && isInteractive()) {
+      await makeCoffee();
+      return;
+    }
+
     let given;
     try {
       given = toGiven(projectName, language, options);

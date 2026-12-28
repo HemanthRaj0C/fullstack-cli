@@ -38,8 +38,15 @@ test('--help shows usage, every flag and examples, without a banner', async () =
   for (const word of ['--frontend', 'react-vite', '--backend', 'nextjs-api', '--database', 'supabase', '--overwrite', 'Examples']) {
     assert.ok(stdout.includes(word), word);
   }
-  assert.doesNotMatch(stdout, /--tui|fullscreen|classic|src\/index/i);
+  assert.doesNotMatch(stdout, /--tui|--coffee|fullscreen|classic|src\/index/i);
   for (const line of stdout.split('\n')) assert.ok(line.length <= 90, line);
+});
+
+test('--coffee in a script changes nothing: no cup, and no false success', async () => {
+  const { stdout, stderr, exitCode } = await cli('shop', '--coffee');
+  assert.equal(exitCode, 1);
+  assert.equal(stdout, '');
+  assert.match(stderr, /--frontend/);
 });
 
 test('mistakes on the command line: one clear message, exit code 1', async () => {

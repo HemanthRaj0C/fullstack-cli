@@ -8,6 +8,22 @@ export const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 /** Give up waiting for stopped installs after this long. */
 const STOP_TIMEOUT_MS = 10_000;
 
+/** Load UI code, which reads the colour setting only while it loads. */
+async function withoutColorIfAsked(load) {
+  const restoreEnv = disableColorIfAsked();
+  try {
+    return await load();
+  } finally {
+    restoreEnv();
+  }
+}
+
+/** Only call this in a terminal: in a script, exiting without a project would look like success. */
+export async function makeCoffee() {
+  const { showCoffee } = await withoutColorIfAsked(() => import('./ui/ink/coffee.jsx'));
+  showCoffee();
+}
+
 /**
  * Create a project: with the interactive UI, or as plain lines when there is
  * nobody to ask.
@@ -26,9 +42,7 @@ export async function runProject({ given = {}, cwd = process.cwd() } = {}) {
 
   let result;
   if (isInteractive()) {
-    const restoreEnv = disableColorIfAsked();
-    const { runUI } = await import('./ui/ink/run.jsx');
-    restoreEnv();
+    const { runUI } = await withoutColorIfAsked(() => import('./ui/ink/run.jsx'));
     result = await runUI({ given, ...engine });
   } else {
     const { runPlain } = await import('./ui/plain.js');

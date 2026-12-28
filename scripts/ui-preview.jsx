@@ -11,6 +11,7 @@ import { StepLine } from '../src/ui/ink/components/StepLine.jsx';
 import { Spinner } from '../src/ui/ink/components/Spinner.jsx';
 import { Select } from '../src/ui/ink/components/Select.jsx';
 import { TextInput } from '../src/ui/ink/components/TextInput.jsx';
+import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
 import { HintFooter } from '../src/ui/ink/components/HintFooter.jsx';
 import { spinner, styles } from '../src/ui/ink/theme.js';
 import { nameRemark, nightRemark } from '../src/ui/eggs.js';
@@ -52,6 +53,7 @@ const FINISHED = [
     {['hello-world', 'sudo'].map((name) => <AnsweredLine key={name} label="Project" value={name} remark={nameRemark(name)} />)}
     <Box marginTop={1}><Welcome version={VERSION} remark={nightRemark(new Date(2026, 0, 1, 3))} /></Box>
     <Box marginTop={1}><Welcome version={VERSION} snow /></Box>
+    <Coffee />
   </Section>,
 ];
 

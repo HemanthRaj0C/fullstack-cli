@@ -20,6 +20,7 @@ export function addOptions(program) {
     .option('--backend <name>', BACKENDS.join(', '))
     .option('--database <name>', DATABASES.join(', '))
     .option('--overwrite', 'replace the project folder if it already exists')
+    .addOption(new Option('--coffee').hideHelp())
     .addOption(new Option('--tui').hideHelp()); // there is only one UI now; kept so old commands work
 }
 
