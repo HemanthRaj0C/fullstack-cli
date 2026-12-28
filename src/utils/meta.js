@@ -3,9 +3,10 @@
  */
 import fs from 'node:fs';
 
-export const VERSION = JSON.parse(
-  fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
-).version;
+// __CLI_VERSION__ is filled in by scripts/build.js; running from src/ reads package.json.
+export const VERSION = typeof __CLI_VERSION__ === 'string'
+  ? __CLI_VERSION__
+  : JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 const DISPLAY_NAMES = {
   nextjs: 'Next.js',

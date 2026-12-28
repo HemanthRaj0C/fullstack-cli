@@ -2,19 +2,22 @@
   "name": "create-fs-cli",
   "version": "2.0.3",
   "description": "CLI tool to scaffold full-stack applications with interactive prompts",
-  "main": "src/index.js",
+  "main": "dist/cli.js",
   "bin": {
-    "create-fs-cli": "./src/index.js"
+    "create-fs-cli": "./dist/cli.js"
   },
   "type": "module",
   "files": [
-    "src"
+    "dist"
   ],
   "scripts": {
-    "dev": "node src/index.js",
-    "start": "node src/index.js",
+    "build": "node scripts/build.js",
+    "dev": "npm run build --silent && node dist/cli.js",
+    "start": "npm run dev --silent --",
     "test": "node --test \"test/**/*.test.js\"",
-    "link": "npm link"
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test",
+    "link": "npm run build && npm link"
   },
   "keywords": [
     "cli",
@@ -41,7 +44,7 @@
   },
   "homepage": "https://github.com/HemanthRaj0C/fullstack-cli#readme",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22"
   },
   "dependencies": {
     "blessed": "^0.1.81",
