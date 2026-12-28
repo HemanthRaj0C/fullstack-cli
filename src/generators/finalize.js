@@ -1,7 +1,6 @@
 /**
- * Final steps shared by classic and TUI modes: remove nested git repos created
- * by scaffolders, write root files, and initialize git. No UI here: callers
- * decide how to show progress.
+ * Final steps: remove nested git repos created by scaffolders, write root
+ * files, and initialize git. No UI here: callers decide how to show progress.
  */
 import path from 'path';
 import fs from 'fs-extra';

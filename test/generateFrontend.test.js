@@ -85,7 +85,7 @@ test('the engine and generators know nothing about the UI', async () => {
   for (const dir of ['engine', 'generators']) {
     for (const file of await fs.readdir(path.join(src, dir))) {
       const code = await fs.readFile(path.join(src, dir, file), 'utf8');
-      assert.doesNotMatch(code, /from '(ora|chalk|inquirer|blessed|boxen)'|CREATE_FS_TUI|__log/, `${dir}/${file}`);
+      assert.doesNotMatch(code, /from '(ink|chalk)'|\.\.\/ui\//, `${dir}/${file}`);
     }
   }
 });

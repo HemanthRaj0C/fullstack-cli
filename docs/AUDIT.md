@@ -3,7 +3,7 @@
 Scope: `fullstack-cli/` plus the sibling template repos `../express-template`,
 `../fastify-template`, `../fastapi-template` (cloned by the CLI from GitHub).
 
-## How it works
+## How it works (2.x; for 3.0 see "Phase 4" at the end)
 
 ```
 src/index.js ── commander: [project-name] [js|ts] [--tui]
@@ -96,13 +96,13 @@ Plan: `docs/superpowers/plans/2026-12-20-phase0-1-bugfixes.md`
 | 7 | Fixed: ports come from `src/utils/meta.js` | Task 6 |
 | 8 | Fixed: version read from `package.json` | Task 6 |
 | 9 | Fixed: next steps from `getNextSteps()`, display names from `displayName()` | Task 6 |
-| 10 | Deferred: TUI preview is replaced in Phase 4 (Ink screens) | — |
+| 10 | Gone: the preview panel was removed with the old UI | Phase 4 |
 | 11 | Fixed: TUI uses the shared name rules, CLI names are sanitized before prefill | Task 8 |
 | 12 | Fixed: injection warnings reach the TUI log | Task 2 |
 | 13 | Fixed: "first commit skipped" message names the git identity cause | Task 5 |
 | 14 | Fixed: TUI exits 1 after a failed run | Task 8 |
 | 15 | Fixed: error footer reports the cleanup that actually happened | Task 8 |
-| 16 | Deferred: boot screen is redesigned in Phase 4 | — |
+| 16 | Gone: the boot screen was removed with the old UI | Phase 4 |
 | 17 | Fixed: see "Fixed for 2.0.3" below | 2.0.3 |
 | 18 | Deferred: new recordings in Phase 6 | — |
 
@@ -138,7 +138,7 @@ CLI:
 - Error screen names the folder where the original was kept when restoring it fails.
 - Review note "git identity check is English-only" was a false alarm: every git language keeps the literal `git config --global user.email` hint. Pinned with a German-locale test.
 
-### Noted for the redesign (not fixed)
+### Noted for the redesign (fixed in Phase 4)
 
 - Classic mode asks "Database" when the only choice is "None" (Next.js API Routes).
 - The ASCII banner prints before `--version` output.
@@ -154,3 +154,24 @@ Fixed on the way:
 - A folder that appears while the questions are being answered is refused, not written into.
 - TUI: an error while opening the completion screen could delete the finished project.
 - TUI: the error screen guessed the failed step from the message text; it now gets it from the engine.
+
+## Phase 4: the new UI (branch `feat/phase4-ink-flow`, for 3.0.0)
+
+```
+src/cli.js (Node version check) → src/index.js (commander, src/cliOptions.js)
+   → src/runProject.js ── terminal?  → ui/ink/run.jsx → App.jsx (questions → progress → finish/error)
+                       └─ CI or pipe → ui/plain.js (one line per event, no questions)
+   both use: ui/questions.js · ui/progress.js · ui/errorDetails.js · ui/ink/theme.js (all texts)
+   both run: engine/generateProject.js, which can now be cancelled
+```
+
+- The classic and fullscreen UIs are gone; `--tui` is accepted and ignored.
+- New flags: `--frontend`, `--backend`, `--database`, `--overwrite`.
+- Ctrl+C stops the running installs, then restores or removes the project folder.
+
+Found and fixed on the way:
+- SvelteKit 3.7 needs Node 22.17. On older versions its install failed after the
+  project was half created; now this is said before anything is created.
+- `git clone` had no time limit and could wait for a password.
+
+Not tested: stopping installs on Windows (`taskkill` in `src/utils/run.js`).

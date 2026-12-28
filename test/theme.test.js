@@ -40,3 +40,16 @@ test('colour is left alone without NO_COLOR, with an empty one, or when FORCE_CO
     assert.deepEqual(env, before);
   }
 });
+
+test('every engine step has a name, and every cleanup outcome an honest sentence', () => {
+  for (const step of ['preflight', 'folder', 'frontend', 'backend', 'finalize']) assert.ok(text.subjects[step], step);
+  const error = { cleanupError: new Error('busy'), backupPath: '/home/u/shop.fs-cli-backup-1700' };
+  const expected = {
+    none: /Nothing was changed/,
+    removed: /unfinished project was removed/,
+    restored: /original folder is back/,
+    'cleanup-failed': /could not be removed: busy/,
+    'restore-failed': /could not be put back.*shop\.fs-cli-backup-1700/,
+  };
+  for (const [outcome, pattern] of Object.entries(expected)) assert.match(text.cleanup[outcome](error), pattern);
+});

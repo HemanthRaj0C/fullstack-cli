@@ -83,21 +83,18 @@ test('backupExisting failure leaves original untouched', { skip: process.getuid?
   assert.deepEqual(await siblings(root), ['demo']);
 });
 
-test('a real Ctrl+C (SIGINT) in classic mode restores the original folder', async () => {
+test('exiting in the middle of a run (a second ctrl+c) restores the original folder', async () => {
   const { execa } = await import('execa');
   const { root, projectPath } = await makeExistingProject();
   const src = new URL('../src/', import.meta.url).href;
 
   const script = `
     import fs from 'node:fs';
-    import { installNonTuiTerminalGuards } from '${src}utils/terminal.js';
     import { backupExisting } from '${src}utils/safeOverwrite.js';
-    installNonTuiTerminalGuards();
     await backupExisting(${JSON.stringify(projectPath)});
     fs.mkdirSync(${JSON.stringify(projectPath)});
     fs.writeFileSync(${JSON.stringify(path.join(projectPath, 'partial.txt'))}, 'half');
-    process.kill(process.pid, 'SIGINT');
-    setTimeout(() => {}, 5000);
+    process.exit(130);
   `;
   const result = await execa('node', ['--input-type=module', '-e', script], { reject: false });
 

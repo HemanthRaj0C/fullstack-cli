@@ -31,19 +31,6 @@ export async function assertParses(code, loader) {
   await transform(code, { loader, jsx: 'automatic', logLevel: 'silent' });
 }
 
-/** Run `fn` with console.log/ora output silenced; returns captured console.log lines. */
-export async function captureConsole(fn) {
-  const lines = [];
-  const original = console.log;
-  console.log = (...args) => lines.push(args.join(' '));
-  try {
-    await fn();
-  } finally {
-    console.log = original;
-  }
-  return lines;
-}
-
 /**
  * A temp folder where generation runs without network: fake npm/npx come first
  * on PATH, and git swaps the GitHub template URLs for a small local repo.

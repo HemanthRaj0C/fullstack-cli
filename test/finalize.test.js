@@ -114,3 +114,22 @@ test('initGit recognizes the missing identity when git speaks German', async () 
   assert.equal(result.status, 'no-commit');
   assert.match(result.message, /user\.name and user\.email/);
 });
+
+test('generated README uses the Vite port and proper database name', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fs-cli-readme-'));
+  await writeRootFiles(ANSWERS, dir);
+  const readme = await fs.readFile(path.join(dir, 'README.md'), 'utf8');
+  assert.match(readme, /localhost:5173/);
+  assert.doesNotMatch(readme, /localhost:3000/);
+  assert.match(readme, /PostgreSQL/);
+});
+
+test('README install block can be pasted as-is (each line starts from the project folder)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fs-cli-readme-'));
+  await writeRootFiles({ ...ANSWERS, backend: 'fastapi', database: 'none' }, dir);
+  const readme = await fs.readFile(path.join(dir, 'README.md'), 'utf8');
+  const install = readme.split('### Install Dependencies')[1].split('```')[1];
+  const lines = install.trim().split('\n').slice(1); // skip the ```bash language tag
+  assert.ok(lines.length >= 2);
+  for (const line of lines) assert.match(line, /^\(cd (frontend|backend) && .+\)$/);
+});
