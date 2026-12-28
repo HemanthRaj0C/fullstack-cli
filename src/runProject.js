@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { isInteractive } from './cliOptions.js';
 import { generateProject } from './engine/generateProject.js';
+import { disableColorIfAsked } from './utils/noColor.js';
 
 export const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 /** Give up waiting for stopped installs after this long. */
@@ -25,7 +26,9 @@ export async function runProject({ given = {}, cwd = process.cwd() } = {}) {
 
   let result;
   if (isInteractive()) {
+    const restoreEnv = disableColorIfAsked();
     const { runUI } = await import('./ui/ink/run.jsx');
+    restoreEnv();
     result = await runUI({ given, ...engine });
   } else {
     const { runPlain } = await import('./ui/plain.js');
