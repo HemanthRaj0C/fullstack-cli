@@ -48,7 +48,8 @@ test('classic: warnings and logs are printed as indented lines', async () => {
 
 function fakeProgress() {
   const logs = [];
-  return { logs, addLog: (...args) => logs.push(args) };
+  const steps = [];
+  return { logs, steps, addLog: (...args) => logs.push(args), updateStep: (...args) => steps.push(args) };
 }
 
 test('tui: events go to the panel of the step they belong to', () => {
@@ -63,17 +64,20 @@ test('tui: events go to the panel of the step they belong to', () => {
   assert.deepEqual(ui.logs, [
     ['Adding badge', 'info', 'frontend'],
     ['Badge added', 'success', 'frontend'],
+    ['Frontend setup complete', 'success', 'frontend'],
     ['hello', 'info', 'backend'],
     ['careful', 'warning', 'backend'],
   ]);
 });
 
-test('tui: a warned task is a warning (so the completion screen repeats it)', () => {
+test('tui: warnings are collected, so the completion screen can repeat them', () => {
   const ui = fakeProgress();
   const reporter = createBlessedReporter(ui);
+  reporter.warn('careful');
   reporter.stepStart('backend');
   reporter.task('Installing').warn('timed out');
   assert.deepEqual(ui.logs.at(-1), ['timed out', 'warning', 'backend']);
+  assert.deepEqual(reporter.warnings, ['careful', 'timed out']);
 });
 
 test('tui: only meaningful tool output reaches the log', () => {
@@ -121,5 +125,27 @@ test('classic: steps print a header and a result line; finalize only shows its t
     '  ✔ Frontend Setup · SvelteKit (TypeScript) ready',
     '  ✔ Project Directory · my-app',
     '  ✔ Backend Setup · integrated with Next.js',
+  ]);
+});
+
+test('tui: steps move the timeline and log their result', () => {
+  const ui = fakeProgress();
+  const reporter = createBlessedReporter(ui);
+  reporter.stepStart('preflight');
+  reporter.stepDone('preflight');
+  reporter.stepDone('backend', 'integrated with Next.js');
+  reporter.stepStart('finalize');
+  reporter.stepFail('finalize', 'disk full');
+  assert.deepEqual(ui.steps, [
+    ['preflight', 'running'], ['preflight', 'done'],
+    ['backend', 'done'],
+    ['finalize', 'running'], ['finalize', 'failed'],
+  ]);
+  assert.deepEqual(ui.logs, [
+    ['Checking prerequisites...', 'info', 'frontend'],
+    ['All prerequisites available', 'success', 'frontend'],
+    ['Backend setup complete: integrated with Next.js', 'success', 'backend'],
+    ['Finishing up...', 'info', 'backend'],
+    ['Final setup failed: disk full', 'error', 'backend'],
   ]);
 });

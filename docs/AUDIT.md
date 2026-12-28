@@ -7,9 +7,11 @@ Scope: `fullstack-cli/` plus the sibling template repos `../express-template`,
 
 ```
 src/index.js ── commander: [project-name] [js|ts] [--tui]
-   ├─ classic → commands/create.js (inquirer + ora)
+   ├─ classic → commands/create.js (inquirer prompts) ── ui/classic/reporter.js (ora)
    └─ --tui   → ui/blessed/index.js (Select → Progress → Completion/Error)
-                │
+                │                                      ── ui/blessed/reporter.js
+   engine/generateProject.js ── the whole run, shared by both; reports events,
+                │               never prints, prompts or exits
    utils/stack.js (valid combos) · utils/preflight.js (git/npm/npx [+python/pip])
                 │
    generators/frontend.js ── npx create-next-app | create-vite | sv create
@@ -22,8 +24,8 @@ Template branches: `main` (no DB), `postgres`, `mongodb`, `mysql`
 (FastAPI has no `mysql`). Supabase reuses `postgres`. DB branches return
 `{database: bool}` from `/api/health`; the BackendStatus badge polls it every 5s.
 
-Classic mode additionally removes `frontend/.git`, writes root `.gitignore` +
-`README.md`, and makes an initial git commit.
+Both modes then remove nested `.git` folders, write a root `.gitignore` +
+`README.md`, and make an initial git commit (`generators/finalize.js`).
 
 ## Bugs
 
@@ -140,3 +142,15 @@ CLI:
 
 - Classic mode asks "Database" when the only choice is "None" (Next.js API Routes).
 - The ASCII banner prints before `--version` output.
+
+## Phase 2: engine/UI split (branch `refactor/phase2-engine`)
+
+- `src/engine/reporter.js` defines the events; `src/engine/generateProject.js` runs
+  preflight → folder → frontend → backend → finalize and undoes everything on failure.
+- Classic and TUI each have one small adapter that draws the events. The Ink UI will be a third.
+- `CREATE_FS_TUI` and `__log` are gone; a test keeps UI libraries out of `engine/` and `generators/`.
+
+Fixed on the way:
+- A folder that appears while the questions are being answered is refused, not written into.
+- TUI: an error while opening the completion screen could delete the finished project.
+- TUI: the error screen guessed the failed step from the message text; it now gets it from the engine.

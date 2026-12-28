@@ -8,15 +8,10 @@ import { showBootScreen } from './screens/BootScreen.js';
 import { showSelectScreen } from './screens/SelectScreen.js';
 import { showProgressScreen } from './screens/ProgressScreen.js';
 import { showCompletionScreen } from './screens/CompletionScreen.js';
-import { showErrorScreen } from './screens/ErrorScreen.js';
+import { showErrorScreen, getCleanupFooter } from './screens/ErrorScreen.js';
 import { createBlessedReporter } from './reporter.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
-import { runPreflightChecks } from '../../utils/preflight.js';
-import { backupExisting, restoreBackup, discardBackup } from '../../utils/safeOverwrite.js';
-import { generateFrontend } from '../../generators/frontend.js';
-import { generateBackend } from '../../generators/backend.js';
-import { removeNestedGit, writeRootFiles, initGit } from '../../generators/finalize.js';
-import fs from 'fs-extra';
+import { generateProject } from '../../engine/generateProject.js';
 import path from 'path';
 
 // Shared exit resolver (set by fullscreen promise)
@@ -99,21 +94,11 @@ export async function fullscreen(options = {}) {
  */
 async function runGeneration(selections, options = {}) {
   const progressUI = showProgressScreen();
-  // Warnings are shown again on the completion screen (the progress log is gone by then)
-  const runWarnings = [];
-  const addLog = progressUI.addLog.bind(progressUI);
-  progressUI.addLog = (message, level, ...rest) => {
-    if (level === 'warning' && String(message).trim()) runWarnings.push(String(message).trim());
-    return addLog(message, level, ...rest);
-  };
   const reporter = createBlessedReporter(progressUI);
-  
+
   // projectName comes from selections (captured inside TUI wizard)
   const projectName = selections.projectName?.trim() || options.projectName?.trim() || 'my-fullstack-app';
   const projectPath = path.join(process.cwd(), projectName);
-  let projectCreatedByRun = false;
-  let projectExistedBeforeRun = false;
-  let backupPath = null;
 
   try {
     const { normalized } = normalizeStackSelection({
@@ -130,113 +115,16 @@ async function runGeneration(selections, options = {}) {
       'frontend'
     );
 
-    projectExistedBeforeRun = await fs.pathExists(projectPath);
-
-    // Step 1: Preflight checks
-    progressUI.updateStep('preflight', 'running');
-    progressUI.addLog('Checking prerequisites...', 'info', 'frontend');
-
-    try {
-      await runPreflightChecks({
-        frontend: normalized.frontend,
-        backend: normalized.backend,
-        database: normalized.database,
-      });
-      progressUI.addLog('All prerequisites available', 'success', 'frontend');
-      progressUI.updateStep('preflight', 'done');
-    } catch (err) {
-      progressUI.addLog(`Preflight failed: ${err.message}`, 'error', 'frontend');
-      progressUI.updateStep('preflight', 'failed');
-      throw new Error(`Preflight checks failed: ${err.message}`);
-    }
-
-    const overwriteConfirmed =
-      selections.overwriteExisting === true &&
-      Number.isFinite(selections.overwriteConfirmedAt);
-
-    // Check if project directory already exists
-    if (projectExistedBeforeRun) {
-      if (!overwriteConfirmed) {
-        throw new Error(`Directory '${projectName}' already exists! Please choose a different name.`);
-      }
-      progressUI.addLog('Moving existing folder aside (restored if anything fails)...', 'warning', 'frontend');
-      backupPath = await backupExisting(projectPath);
-    }
-
-    // Create project directory
-    await fs.ensureDir(projectPath);
-    projectCreatedByRun = true;
     progressUI.addLog(`Project path: ${projectPath}`, 'info', 'frontend');
 
-    // Step 2: Frontend setup
-    progressUI.updateStep('frontend', 'running');
-    progressUI.addLog(`Setting up ${normalized.frontend}...`, 'info', 'frontend');
-
-    try {
-      reporter.stepStart('frontend');
-      await generateFrontend(
-        {
-          frontend: normalized.frontend,
-          language: normalized.language,
-          backend: normalized.backend,
-        },
-        projectPath,
-        reporter
-      );
-      reporter.stepDone('frontend');
-      progressUI.addLog('Frontend setup complete', 'success', 'frontend');
-      progressUI.updateStep('frontend', 'done');
-    } catch (err) {
-      progressUI.addLog(`Frontend setup failed: ${err.message}`, 'error', 'frontend');
-      progressUI.updateStep('frontend', 'failed');
-      throw new Error(`Frontend setup failed: ${err.message}`);
+    const overwrite =
+      selections.overwriteExisting === true &&
+      Number.isFinite(selections.overwriteConfirmedAt);
+    if (overwrite) {
+      progressUI.addLog('Your existing folder is kept aside until the new project is ready', 'info', 'frontend');
     }
 
-    // Step 3: Backend setup
-    progressUI.updateStep('backend', 'running');
-
-    if (normalized.backend === 'nextjs-api') {
-      progressUI.addLog('Using integrated Next.js API routes', 'info', 'backend');
-      progressUI.updateStep('backend', 'done');
-    } else {
-      progressUI.addLog(`Setting up ${normalized.backend}...`, 'info', 'backend');
-
-      try {
-        reporter.stepStart('backend');
-        await generateBackend(
-          { backend: normalized.backend, database: normalized.database },
-          projectPath,
-          reporter
-        );
-        reporter.stepDone('backend');
-        progressUI.addLog('Backend setup complete', 'success', 'backend');
-        progressUI.updateStep('backend', 'done');
-      } catch (err) {
-        progressUI.addLog(`Backend setup failed: ${err.message}`, 'error', 'backend');
-        progressUI.updateStep('backend', 'failed');
-        throw new Error(`Backend setup failed: ${err.message}`);
-      }
-    }
-
-    // Step 4: Final setup
-    progressUI.updateStep('backendStatus', 'running');
-    progressUI.addLog('Finishing up...', 'info', 'backend');
-    await removeNestedGit(projectPath);
-    await writeRootFiles({ ...normalized, projectName }, projectPath);
-    progressUI.addLog('Wrote README.md and .gitignore', 'success', 'backend');
-    const gitResult = await initGit(projectPath);
-    progressUI.addLog(gitResult.message, gitResult.status === 'committed' ? 'success' : 'warning', 'backend');
-    progressUI.updateStep('backendStatus', 'done');
-
-    // Success: the old folder is no longer needed. Clear backupPath first so a
-    // failed delete can never send us into the failure path (which would remove
-    // the finished project).
-    if (backupPath) {
-      const oldCopy = backupPath;
-      backupPath = null;
-      const discarded = await discardBackup(oldCopy);
-      if (!discarded.ok) progressUI.addLog(discarded.message, 'warning', 'frontend');
-    }
+    await generateProject({ ...normalized, projectName }, { projectPath, overwrite, reporter });
 
     progressUI.addLog('', 'info', 'frontend');
     progressUI.addLog('Project created successfully!', 'success', 'frontend');
@@ -253,7 +141,7 @@ async function runGeneration(selections, options = {}) {
       {
         projectName,
         selections: normalized,
-        warnings: runWarnings,
+        warnings: reporter.warnings,
       },
       () => {
         // User exited completion screen - use exitTUI for proper cleanup
@@ -262,52 +150,23 @@ async function runGeneration(selections, options = {}) {
     );
 
   } catch (err) {
-    // Cleanup on failure; remember what actually happened for the error screen
-    let cleanupOutcome = 'none';
-    if (backupPath) {
-      try {
-        await restoreBackup(projectPath, backupPath);
-        cleanupOutcome = 'restored';
-        progressUI.addLog('Restored your original folder', 'info', 'frontend');
-      } catch (restoreErr) {
-        cleanupOutcome = 'restore-failed';
-        progressUI.addLog(`Could not restore original folder (saved at ${backupPath}): ${restoreErr.message}`, 'warning', 'frontend');
-      }
-    } else if (projectCreatedByRun && await fs.pathExists(projectPath)) {
-      progressUI.addLog('Cleaning up failed project...', 'warning', 'frontend');
-      try {
-        await fs.remove(projectPath);
-        cleanupOutcome = 'removed';
-        progressUI.addLog('Cleaned up project directory', 'info', 'frontend');
-      } catch (cleanupErr) {
-        cleanupOutcome = 'cleanup-failed';
-        progressUI.addLog(`Failed to cleanup: ${cleanupErr.message}`, 'warning', 'frontend');
-      }
-    }
-    
+    // The engine has already put the disk back; err says what it did
+    const { step = 'unknown', cleanup: cleanupOutcome = 'none', backupPath } = err;
+    progressUI.addLog(getCleanupFooter(cleanupOutcome, backupPath), 'info', 'frontend');
+
     // Wait a moment to show cleanup logs
     await new Promise(resolve => setTimeout(resolve, 1000));
     
     // Destroy progress UI
     progressUI.destroy();
     
-    // Determine which step failed
-    let failedStep = 'unknown';
-    if (err.message.includes('Preflight')) {
-      failedStep = 'preflight';
-    } else if (err.message.includes('Frontend')) {
-      failedStep = 'frontend';
-    } else if (err.message.includes('Backend')) {
-      failedStep = 'backend';
-    }
-    
     // Show error screen with retry option
     showErrorScreen(
       {
         error: err.message,
-        step: failedStep,
+        step,
         cleanup: cleanupOutcome,
-        backupPath: cleanupOutcome === 'restore-failed' ? backupPath : undefined,
+        backupPath,
       },
       () => {
         // User wants to retry - restart from selection

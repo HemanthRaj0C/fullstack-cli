@@ -6,6 +6,19 @@ import blessed from 'blessed';
 import { colors, icons } from '../theme.js';
 import { getScreen, render } from '../screen.js';
 
+const STEP_NAMES = {
+  preflight: 'Preflight Checks',
+  folder: 'Project Folder',
+  frontend: 'Frontend Setup',
+  backend: 'Backend Setup',
+  finalize: 'Final Setup',
+};
+
+/** @param {string} step - an engine step id */
+export function getStepName(step) {
+  return STEP_NAMES[step] || step;
+}
+
 /**
  * Show the error screen
  * @param {Object} options - Configuration
@@ -106,14 +119,7 @@ export function showErrorScreen(options, onRetry, onExit) {
   let content = '';
   
   // Step that failed
-  const stepNames = {
-    preflight: 'Preflight Checks',
-    frontend: 'Frontend Setup',
-    backend: 'Backend Setup',
-    final: 'Final Setup',
-  };
-  
-  content += `{#ffffff-fg}{bold}Failed Step:{/bold}{/#ffffff-fg} {#ffffff-fg}${stepNames[step] || step}{/#ffffff-fg}\n\n`;
+  content += `{#ffffff-fg}{bold}Failed Step:{/bold}{/#ffffff-fg} {#ffffff-fg}${getStepName(step)}{/#ffffff-fg}\n\n`;
   
   // Error message - truncate if too long
   const errorMsg = error || 'Unknown error occurred';

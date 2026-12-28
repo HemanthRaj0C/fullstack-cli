@@ -75,7 +75,7 @@ export function showProgressScreen(options = {}) {
     { id: 'preflight', label: labels.preflightChecks, status: 'pending' },
     { id: 'frontend', label: labels.frontendSetup, status: 'pending' },
     { id: 'backend', label: labels.backendSetup, status: 'pending' },
-    { id: 'backendStatus', label: labels.finalSetup, status: 'pending' },
+    { id: 'finalize', label: labels.finalSetup, status: 'pending' },
   ];
 
   // Animation state
