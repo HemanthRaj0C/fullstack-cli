@@ -3,7 +3,8 @@
  * At another width: npm run ui:preview -- 40
  */
 import { useState } from 'react';
-import { Box, Text, render, useApp, useInput } from 'ink';
+import { Box, Static, Text, useApp, useInput } from 'ink';
+import { renderUI } from '../src/ui/ink/render.jsx';
 import { Welcome } from '../src/ui/ink/components/Welcome.jsx';
 import { AnsweredLine } from '../src/ui/ink/components/AnsweredLine.jsx';
 import { StepLine } from '../src/ui/ink/components/StepLine.jsx';
@@ -21,6 +22,27 @@ function Section({ title, children }) {
   );
 }
 
+// Like the real screens: finished parts are printed once, in <Static>, and only
+// the part that still changes is redrawn. That is also what keeps resizing clean.
+const FINISHED = [
+  <Section title="while generating">
+    <Welcome version={VERSION} />
+    <Box flexDirection="column" marginTop={1}>
+      <AnsweredLine label="Project" value="my-app" />
+      <AnsweredLine label="Frontend" value="React + Vite" />
+      <AnsweredLine label="Language" value="TypeScript" />
+      <AnsweredLine label="Backend" value="Express" />
+      <AnsweredLine label="Database" value="PostgreSQL" />
+    </Box>
+  </Section>,
+  <Section title="finished steps, and when something goes wrong">
+    <StepLine status="done" detail="required tools detected">Preflight</StepLine>
+    <StepLine status="done" detail="React + Vite (TypeScript) ready">Frontend</StepLine>
+    <StepLine status="warning" detail="npm install did not finish within 8 min. Run it yourself: cd backend && npm install">Backend</StepLine>
+    <StepLine status="failed" detail="the registry did not answer in time">Frontend</StepLine>
+  </Section>,
+];
+
 function Preview({ width }) {
   const { exit } = useApp();
   const [verb, setVerb] = useState(0);
@@ -31,37 +53,24 @@ function Preview({ width }) {
   }, { isActive: Boolean(process.stdin.isTTY) });
 
   return (
-    <Box flexDirection="column" width={width}>
-      <Section title="while generating">
-        <Welcome version={VERSION} />
-        <Box flexDirection="column" marginTop={1}>
-          <AnsweredLine label="Project" value="my-app" />
-          <AnsweredLine label="Frontend" value="React + Vite" />
-          <AnsweredLine label="Language" value="TypeScript" />
-          <AnsweredLine label="Backend" value="Express" />
-          <AnsweredLine label="Database" value="PostgreSQL" />
-        </Box>
-        <Box flexDirection="column" marginTop={1}>
-          <StepLine status="done" detail="required tools detected">Preflight</StepLine>
-          <StepLine status="done" detail="React + Vite (TypeScript) ready">Frontend</StepLine>
+    <>
+      <Static items={FINISHED}>
+        {(section, i) => <Box key={i} width={width}>{section}</Box>}
+      </Static>
+      <Box flexDirection="column" width={width}>
+        <Section title="live: the running step and the key hints">
           <Spinner verb={spinner.verbs[verb]} subject="the backend" startedAt={startedAt} />
-        </Box>
-      </Section>
-      <Section title="when something goes wrong">
-        <StepLine status="warning" detail="npm install did not finish within 8 min. Run it yourself: cd backend && npm install">Backend</StepLine>
-        <StepLine status="failed" detail="the registry did not answer in time">Frontend</StepLine>
-      </Section>
-      <Section title="hints">
-        <HintFooter hints={[text.hints.move, text.hints.select, text.hints.back]} />
-      </Section>
-      <Box marginTop={1}>
-        <HintFooter hints={['v for the next spinner word', 'q to quit']} />
+          <Box marginTop={1}>
+            <HintFooter hints={[text.hints.move, text.hints.select, text.hints.back]} />
+          </Box>
+          <HintFooter hints={['v for the next spinner word', 'q to quit']} />
+        </Section>
       </Box>
-    </Box>
+    </>
   );
 }
 
 const width = Number(process.argv[2]) || undefined;
-const app = render(<Preview width={width} />);
+const app = renderUI(<Preview width={width} />);
 // Without a keyboard there is no way to press q: draw once and stop
 if (!process.stdin.isTTY) app.unmount();

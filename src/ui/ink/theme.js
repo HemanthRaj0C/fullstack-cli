@@ -36,8 +36,9 @@ export const glyphs = {
 };
 
 export const spinner = {
-  frames: ['✶', '✸', '✹', '✺', '✹', '✸'],
-  intervalMs: 120,
+  // Braille stays inside one cell; star shapes spill into the text in some fonts
+  frames: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
+  intervalMs: 80,
   /** Shown as "Brewing the frontend…". One is picked per step. */
   verbs: [
     'Brewing',
