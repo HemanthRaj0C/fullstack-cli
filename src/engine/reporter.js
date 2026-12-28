@@ -7,6 +7,8 @@
  *   warn                                 something the user should know; the run continues
  *   task:start | task:update | task:done | task:warn | task:fail
  *                                        smaller work inside a step; extra field: taskId
+ *                                        (task:start may have slow: true, see task())
+ *   task:output                          one line printed by the tool a task runs, unfiltered
  *
  * `step` is the step that was running when the log/warn/task began, or null.
  */
@@ -38,8 +40,12 @@ export function createReporter(onEvent = () => {}) {
       onEvent({ type: 'warn', step: currentStep, message });
     },
 
-    /** Start a task. Once it is done, warned or failed, later calls are ignored. */
-    task(message) {
+    /**
+     * Start a task. Once it is done, warned or failed, later calls are ignored.
+     * @param {string} message
+     * @param {{slow?: boolean}} [options] - slow: may be quiet for minutes, so a UI should show it is alive
+     */
+    task(message, { slow = false } = {}) {
       const taskId = ++lastTaskId;
       const step = currentStep;
       let finished = false;
@@ -52,8 +58,9 @@ export function createReporter(onEvent = () => {}) {
         finished = true;
       };
 
-      send('task:start', message);
+      onEvent({ type: 'task:start', step, message, taskId, ...(slow && { slow }) });
       return {
+        output: (line) => send('task:output', line),
         update: (text) => send('task:update', text),
         done: (text = message) => finish('task:done', text),
         warn: (text = message) => finish('task:warn', text),

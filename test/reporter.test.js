@@ -68,3 +68,15 @@ test('the silent reporter accepts every call', () => {
   silentReporter.stepFail('frontend', 'x');
   assert.doesNotThrow(() => createReporter().log('no listener'));
 });
+
+test('task output is reported line by line; only slow tasks are marked slow', () => {
+  const { reporter, events } = createRecordingReporter();
+  const slow = reporter.task('Scaffolding', { slow: true });
+  reporter.task('Cloning');
+  slow.output('Creating project');
+  slow.done();
+  slow.output('late line');
+  assert.deepEqual(events.map((e) => [e.type, e.slow]), [
+    ['task:start', true], ['task:start', undefined], ['task:output', undefined], ['task:done', undefined],
+  ]);
+});

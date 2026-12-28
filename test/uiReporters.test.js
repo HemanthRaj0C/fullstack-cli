@@ -75,3 +75,32 @@ test('tui: a warned task is a warning (so the completion screen repeats it)', ()
   reporter.task('Installing').warn('timed out');
   assert.deepEqual(ui.logs.at(-1), ['timed out', 'warning', 'backend']);
 });
+
+test('tui: only meaningful tool output reaches the log', () => {
+  const ui = fakeProgress();
+  const reporter = createBlessedReporter(ui);
+  const task = reporter.task('Scaffolding');
+  for (const line of ['npm warn deprecated creating', 'npm notice done', '⠋ creating', 'random chatter', 'Creating project', 'some error']) task.output(line);
+  assert.deepEqual(ui.logs.slice(1).map((l) => l[0]), ['Creating project', 'some error']);
+});
+
+test('classic: output updates the spinner, and a quiet slow task shows elapsed time', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  let spinner;
+  const createSpinner = ({ text }) => (spinner = { text, start() { return this; }, succeed() {} });
+  const reporter = createClassicReporter({ createSpinner });
+  const texts = [];
+  const task = reporter.task('Scaffolding Vite...', { slow: true });
+  task.output('random chatter');
+  texts.push(spinner.text);
+  task.output(`Creating ${'x'.repeat(200)}`);
+  texts.push(spinner.text);
+  t.mock.timers.tick(8000);
+  texts.push(spinner.text);
+  task.done('ok');
+  t.mock.timers.tick(8000);
+  assert.equal(spinner.text, texts[2], 'the timer must stop with the task');
+  assert.equal(texts[0], 'Scaffolding Vite...');
+  assert.equal(texts[1].length, 96);
+  assert.equal(texts[2], 'Scaffolding Vite... (8s elapsed)');
+});

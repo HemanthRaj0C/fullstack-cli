@@ -1,13 +1,10 @@
 import { execa } from 'execa';
-import chalk from 'chalk';
-import ora from 'ora';
 import path from 'path';
 import fs from 'fs-extra';
 import { injectBackendStatus } from './backendStatus.js';
 import { silentReporter } from '../engine/reporter.js';
 
 const SCAFFOLD_TIMEOUT_MS = 8 * 60 * 1000;
-const SCAFFOLD_HEARTBEAT_MS = 4 * 1000;
 const UNEXPECTED_DEV_SERVER_PATTERNS = [
   /starting dev server/i,
   // Vite's own banner ("VITE v7.1.3  ready in 312 ms"). Case-sensitive and
@@ -68,55 +65,49 @@ function getFrontendScaffoldAttempts(frontend, language = 'js') {
   return [];
 }
 
+/**
+ * Scaffold the frontend, install its dependencies and add the status badge.
+ * @param {{frontend: string, language?: string, backend: string}} answers
+ * @param {string} projectPath
+ * @param {ReturnType<typeof import('../engine/reporter.js').createReporter>} [reporter]
+ */
 export async function generateFrontend(answers, projectPath, reporter = silentReporter) {
   const { frontend, language = 'js' } = answers;
   const backendHealthUrl = answers.backend === 'nextjs-api' ? '/api/health' : 'http://localhost:5000/api/health';
-  const logger = createScopedLogger(answers.__log, 'frontend');
-  const tuiMode = isTuiMode();
-  const languageLabel = getLanguageDisplayName(language);
-
-  if (!tuiMode) {
-    logger(`  ${chalk.dim('›')} ${chalk.dim('Setting up')} ${chalk.white(frontend)} ${chalk.dim(`(${languageLabel})`)}`);
-  }
 
   switch (frontend) {
     case 'nextjs':
-      await generateNextJS(answers, projectPath, backendHealthUrl, logger, language, reporter);
+      await generateNextJS(answers, projectPath, backendHealthUrl, language, reporter);
       break;
     case 'react-vite':
-      await generateReactVite(answers, projectPath, backendHealthUrl, logger, language, reporter);
+      await generateReactVite(answers, projectPath, backendHealthUrl, language, reporter);
       break;
     case 'svelte':
-      await generateSvelte(answers, projectPath, backendHealthUrl, logger, language, reporter);
+      await generateSvelte(answers, projectPath, backendHealthUrl, language, reporter);
       break;
     default:
       throw new Error(`Unsupported frontend: ${frontend}`);
   }
 }
 
-async function generateNextJS(answers, projectPath, backendHealthUrl, logger, language, reporter) {
-  const tuiMode = isTuiMode();
-  if (!tuiMode) {
-    logger(chalk.gray(`  › Running create-next-app (${getLanguageDisplayName(language)}) in non-interactive mode...\n`));
-  }
-  
+async function generateNextJS(answers, projectPath, backendHealthUrl, language, reporter) {
+  reporter.log(`Running create-next-app (${getLanguageDisplayName(language)}) in non-interactive mode...`);
+
   try {
     await runFrameworkScaffold(
       'Next.js',
       getFrontendScaffoldAttempts('nextjs', language),
       projectPath,
-      logger
+      reporter
     );
 
-    if (!tuiMode) {
-      logger(`  ${chalk.red('✔')} ${chalk.dim('Next.js project created')}`);
-    }
+    reporter.log('Next.js project created', 'success');
 
     // Detect if TypeScript was chosen
     const frontendPath = path.join(projectPath, 'frontend');
     const packageJson = await fs.readJSON(path.join(frontendPath, 'package.json'));
     const isTypeScript = !!packageJson.devDependencies?.typescript;
-    await ensureFrontendDependencies(frontendPath, logger);
+    await ensureFrontendDependencies(frontendPath, reporter);
 
     // Inject BackendStatus component
     await injectBackendStatus(frontendPath, 'nextjs', isTypeScript, answers.backend === 'nextjs-api', backendHealthUrl, reporter);
@@ -126,28 +117,23 @@ async function generateNextJS(answers, projectPath, backendHealthUrl, logger, la
   }
 }
 
-async function generateReactVite(answers, projectPath, backendHealthUrl, logger, language, reporter) {
-  const tuiMode = isTuiMode();
-  if (!tuiMode) {
-    logger(chalk.gray(`  › Running create-vite (${getLanguageDisplayName(language)}) in non-interactive mode...\n`));
-  }
-  
+async function generateReactVite(answers, projectPath, backendHealthUrl, language, reporter) {
+  reporter.log(`Running create-vite (${getLanguageDisplayName(language)}) in non-interactive mode...`);
+
   try {
     await runFrameworkScaffold(
       'Vite',
       getFrontendScaffoldAttempts('react-vite', language),
       projectPath,
-      logger
+      reporter
     );
 
-    if (!tuiMode) {
-      logger(`  ${chalk.red('✔')} ${chalk.dim('React + Vite project created')}`);
-    }
+    reporter.log('React + Vite project created', 'success');
 
     // Detect if TypeScript was chosen
     const frontendPath = path.join(projectPath, 'frontend');
     const isTypeScript = await detectViteTypeScript(frontendPath);
-    await ensureFrontendDependencies(frontendPath, logger);
+    await ensureFrontendDependencies(frontendPath, reporter);
 
     // Inject BackendStatus component
     await injectBackendStatus(frontendPath, 'react-vite', isTypeScript, false, backendHealthUrl, reporter);
@@ -157,29 +143,24 @@ async function generateReactVite(answers, projectPath, backendHealthUrl, logger,
   }
 }
 
-async function generateSvelte(answers, projectPath, backendHealthUrl, logger, language, reporter) {
-  const tuiMode = isTuiMode();
-  if (!tuiMode) {
-    logger(chalk.gray(`  › Running Svelte scaffold (${getLanguageDisplayName(language)}) with compatibility fallbacks...\n`));
-  }
-  
+async function generateSvelte(answers, projectPath, backendHealthUrl, language, reporter) {
+  reporter.log(`Running Svelte scaffold (${getLanguageDisplayName(language)}) with compatibility fallbacks...`);
+
   try {
     await runFrameworkScaffold(
       'SvelteKit',
       getFrontendScaffoldAttempts('svelte', language),
       projectPath,
-      logger
+      reporter
     );
 
-    if (!tuiMode) {
-      logger(`  ${chalk.red('✔')} ${chalk.dim('SvelteKit project created')}`);
-    }
+    reporter.log('SvelteKit project created', 'success');
 
     // Detect if TypeScript was chosen
     const frontendPath = path.join(projectPath, 'frontend');
     const files = await fs.readdir(frontendPath);
     const isTypeScript = files.includes('tsconfig.json');
-    await ensureFrontendDependencies(frontendPath, logger);
+    await ensureFrontendDependencies(frontendPath, reporter);
 
     // Inject BackendStatus component
     await injectBackendStatus(frontendPath, 'svelte', isTypeScript, false, backendHealthUrl, reporter);
@@ -189,35 +170,10 @@ async function generateSvelte(answers, projectPath, backendHealthUrl, logger, la
   }
 }
 
-async function runScaffoldCommand(label, command, args, cwd, logger) {
+async function runScaffoldCommand(label, command, args, cwd, reporter) {
   let combinedOutput = '';
   let detectedUnexpectedDevServer = false;
-  const tuiMode = isTuiMode();
-  const startedAt = Date.now();
-  let lastActivityAt = startedAt;
-
-  const spinner = tuiMode
-    ? null
-    : ora({
-        text: `Scaffolding ${label}...`,
-        color: 'red',
-        spinner: 'dots',
-        indent: 2,
-      }).start();
-
-  const heartbeat = spinner
-    ? setInterval(() => {
-        const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
-        const idleMs = Date.now() - lastActivityAt;
-        if (idleMs >= SCAFFOLD_HEARTBEAT_MS) {
-          spinner.text = `Scaffolding ${label}... (${elapsedSeconds}s elapsed)`;
-        }
-      }, SCAFFOLD_HEARTBEAT_MS)
-    : null;
-
-  if (heartbeat?.unref) {
-    heartbeat.unref();
-  }
+  const task = reporter.task(`Scaffolding ${label}...`, { slow: true });
 
   const subprocess = execa(command, args, {
     cwd,
@@ -234,31 +190,10 @@ async function runScaffoldCommand(label, command, args, cwd, logger) {
     subprocess.all.on('data', (chunk) => {
       const text = chunk.toString();
       combinedOutput += text;
-      lastActivityAt = Date.now();
-      
-      // In TUI mode, only log meaningful lines
-      if (tuiMode && logger) {
-        const lines = text.split('\n').filter(line => {
-          const trimmed = line.trim();
-          if (!trimmed) return false;
-          // Skip npm progress spinners and warnings
-          if (trimmed.match(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/)) return false;
-          if (trimmed.match(/^npm warn/i)) return false;
-          if (trimmed.match(/^npm notice/i)) return false;
-          if (trimmed.match(/error/i)) return true;
-          if (trimmed.match(/creating|success|done|installed|complete/i)) return true;
-          return false;
-        });
-        lines.forEach(line => logger(line.trim(), 'info'));
-      } else if (!tuiMode && spinner) {
-        // Keep non-TUI output compact while still showing real progress.
-        const lines = text.split('\n');
-        for (const line of lines) {
-          const progressLine = extractScaffoldProgressLine(line);
-          if (progressLine) {
-            spinner.text = truncateForTerminal(progressLine, 96);
-          }
-        }
+
+      for (const line of text.split('\n')) {
+        const cleaned = stripAnsi(line).replace(/\r/g, '').trim();
+        if (cleaned) task.output(cleaned);
       }
 
       // Check the recent tail, not just this chunk: a banner can span two chunks
@@ -272,19 +207,15 @@ async function runScaffoldCommand(label, command, args, cwd, logger) {
   try {
     await subprocess;
 
-    if (spinner) {
-      spinner.succeed(chalk.dim(`${label} scaffold complete`));
-    }
-
     if (detectedUnexpectedDevServer || hasUnexpectedDevServerOutput(combinedOutput)) {
       throw new Error(
         `${label} scaffolding unexpectedly started a dev server. Please retry and choose non-interactive options.`
       );
     }
+
+    task.done(`${label} scaffold complete`);
   } catch (error) {
-    if (spinner) {
-      spinner.fail(chalk.red(`${label} scaffold failed`));
-    }
+    task.fail(`${label} scaffold failed`);
 
     if (detectedUnexpectedDevServer || hasUnexpectedDevServerOutput(combinedOutput)) {
       throw new Error(
@@ -297,10 +228,6 @@ async function runScaffoldCommand(label, command, args, cwd, logger) {
     }
 
     throw error;
-  } finally {
-    if (heartbeat) {
-      clearInterval(heartbeat);
-    }
   }
 }
 
@@ -310,31 +237,11 @@ export function hasUnexpectedDevServerOutput(output) {
   return UNEXPECTED_DEV_SERVER_PATTERNS.some((pattern) => pattern.test(plain));
 }
 
-function extractScaffoldProgressLine(line) {
-  const cleaned = stripAnsi(line).replace(/\r/g, '').trim();
-  if (!cleaned) return null;
-
-  // Ignore noisy lines that don't help users understand progress.
-  if (/^npm (warn|notice|http)/i.test(cleaned)) return null;
-  if (/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]+/.test(cleaned)) return null;
-
-  const importantPattern = /(create|creating|download|fetch|install|resolve|template|scaffold|success|done|complete|added|dependencies|error|fail)/i;
-  if (!importantPattern.test(cleaned)) return null;
-
-  return cleaned;
-}
-
-function truncateForTerminal(text, maxLen = 96) {
-  if (text.length <= maxLen) return text;
-  if (maxLen <= 3) return '.'.repeat(maxLen);
-  return text.slice(0, maxLen - 3) + '...';
-}
-
 function stripAnsi(value) {
   return value.replace(/\x1B\[[0-9;]*[A-Za-z]/g, '');
 }
 
-async function runFrameworkScaffold(label, attempts, projectPath, logger) {
+async function runFrameworkScaffold(label, attempts, projectPath, reporter) {
   const errors = [];
   const frontendPath = path.join(projectPath, 'frontend');
 
@@ -344,7 +251,7 @@ async function runFrameworkScaffold(label, attempts, projectPath, logger) {
     }
 
     try {
-      await runScaffoldCommand(label, attempt.command, attempt.args, projectPath, logger);
+      await runScaffoldCommand(label, attempt.command, attempt.args, projectPath, reporter);
       return;
     } catch (error) {
       errors.push(`${attempt.command} ${attempt.args.join(' ')} -> ${error.message}`);
@@ -370,27 +277,15 @@ async function detectViteTypeScript(frontendPath) {
   return false;
 }
 
-async function ensureFrontendDependencies(frontendPath, logger) {
+async function ensureFrontendDependencies(frontendPath, reporter) {
   const nodeModulesPath = path.join(frontendPath, 'node_modules');
-  const scopedLogger = logger || createScopedLogger(null, 'frontend');
-  const tuiMode = isTuiMode();
 
   if (await fs.pathExists(nodeModulesPath)) {
-    if (tuiMode) {
-      scopedLogger('Frontend dependencies already installed by scaffold', 'success');
-    } else {
-      scopedLogger(`  ${chalk.red('✔')} ${chalk.dim('Frontend dependencies already installed by scaffold')}`);
-    }
+    reporter.log('Frontend dependencies already installed by scaffold', 'success');
     return;
   }
 
-  if (tuiMode) {
-    scopedLogger('Installing frontend dependencies...', 'info');
-  }
-
-  const spinner = tuiMode
-    ? null
-    : ora({ text: 'Installing frontend dependencies...', color: 'red', spinner: 'dots', indent: 2 }).start();
+  const task = reporter.task('Installing frontend dependencies...');
 
   try {
     const subprocess = execa('npm', ['install'], {
@@ -404,38 +299,17 @@ async function ensureFrontendDependencies(frontendPath, logger) {
       }
     });
 
-    // We remove the stdout streaming so the spinner remains neat and compact
-    // without dumping verbose install logs on the screen.
-
+    // npm's output is not reported: it is long and rarely useful
     await subprocess;
-
-    if (spinner) {
-      spinner.succeed(chalk.dim('Frontend dependencies installed'));
-    } else if (tuiMode) {
-      scopedLogger('Frontend dependencies installed', 'success');
-    }
+    task.done('Frontend dependencies installed');
   } catch (error) {
-    if (spinner) {
-      spinner.fail(chalk.red('Frontend dependency installation failed'));
-    }
+    task.fail('Frontend dependency installation failed');
 
     if (error.timedOut) {
       throw new Error('Frontend dependency installation timed out.');
     }
     throw new Error(`Failed to install frontend dependencies: ${error.message}`);
   }
-}
-
-function createScopedLogger(externalLogger, phase) {
-  if (typeof externalLogger === 'function') {
-    return (message, type = 'info') => externalLogger(message, type, phase);
-  }
-
-  return (message) => console.log(message);
-}
-
-function isTuiMode() {
-  return process.env.CREATE_FS_TUI === '1';
 }
 
 function getLanguageDisplayName(language) {

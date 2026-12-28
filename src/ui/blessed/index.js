@@ -108,10 +108,6 @@ async function runGeneration(selections, options = {}) {
   };
   const reporter = createBlessedReporter(progressUI);
   
-  // Set environment flag for TUI mode
-  const previousTuiFlag = process.env.CREATE_FS_TUI;
-  process.env.CREATE_FS_TUI = '1';
-
   // projectName comes from selections (captured inside TUI wizard)
   const projectName = selections.projectName?.trim() || options.projectName?.trim() || 'my-fullstack-app';
   const projectPath = path.join(process.cwd(), projectName);
@@ -183,12 +179,6 @@ async function runGeneration(selections, options = {}) {
           frontend: normalized.frontend,
           language: normalized.language,
           backend: normalized.backend,
-          __log: (msg, type, phase) => {
-            const cleanMsg = cleanLogMessage(msg);
-            if (cleanMsg) {
-              progressUI.addLog(cleanMsg, type || 'info', phase || 'frontend');
-            }
-          },
         },
         projectPath,
         reporter
@@ -337,32 +327,5 @@ async function runGeneration(selections, options = {}) {
         exitTUI(1);
       }
     );
-  } finally {
-    // Restore environment
-    if (previousTuiFlag === undefined) {
-      delete process.env.CREATE_FS_TUI;
-    } else {
-      process.env.CREATE_FS_TUI = previousTuiFlag;
-    }
   }
-}
-
-/**
- * Clean log message from ANSI codes and extra whitespace
- */
-function cleanLogMessage(value) {
-  if (typeof value !== 'string') {
-    return String(value ?? '');
-  }
-  // Remove ANSI codes
-  let clean = value.replace(/\x1B\[[0-9;]*[A-Za-z]/g, '');
-  // Remove carriage returns
-  clean = clean.replace(/\r/g, '');
-  // Trim whitespace
-  clean = clean.trim();
-  // Skip spinner frames
-  if (clean.match(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]+$/)) return '';
-  // Skip empty
-  if (!clean) return '';
-  return clean;
 }

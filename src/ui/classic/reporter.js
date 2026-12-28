@@ -8,20 +8,48 @@ const LOG_ICONS = {
   info: chalk.dim('›'),
 };
 
+const QUIET_MS = 4000;
+const MAX_OUTPUT_LENGTH = 96;
+
 /**
  * Shows engine events as classic terminal output: one spinner per task, one
  * line per log or warning.
- * @param {{stream?: NodeJS.WritableStream}} [options] - where spinners draw (default stderr)
+ * @param {{stream?: NodeJS.WritableStream, createSpinner?: typeof ora}} [options] - where and how spinners draw
  */
-export function createClassicReporter({ stream = process.stderr } = {}) {
-  const spinners = new Map();
+export function createClassicReporter({ stream = process.stderr, createSpinner = ora } = {}) {
+  const tasks = new Map();
 
-  const finish = (taskId, method, text) => {
-    spinners.get(taskId)?.[method](text);
-    spinners.delete(taskId);
+  const start = (taskId, message, slow) => {
+    const spinner = createSpinner({ text: message, color: 'red', spinner: 'dots', indent: 2, stream }).start();
+    const task = { spinner, lastOutputAt: Date.now(), timer: null };
+    tasks.set(taskId, task);
+
+    if (slow) {
+      const startedAt = Date.now();
+      task.timer = setInterval(() => {
+        if (Date.now() - task.lastOutputAt < QUIET_MS) return;
+        spinner.text = `${message} (${Math.floor((Date.now() - startedAt) / 1000)}s elapsed)`;
+      }, QUIET_MS);
+      task.timer.unref?.();
+    }
   };
 
-  return createReporter(({ type, message, level, taskId }) => {
+  const showOutput = (taskId, line) => {
+    const task = tasks.get(taskId);
+    if (!task) return;
+    task.lastOutputAt = Date.now();
+    if (isProgressLine(line)) task.spinner.text = truncate(line, MAX_OUTPUT_LENGTH);
+  };
+
+  const finish = (taskId, method, text) => {
+    const task = tasks.get(taskId);
+    if (!task) return;
+    clearInterval(task.timer);
+    task.spinner[method](text);
+    tasks.delete(taskId);
+  };
+
+  return createReporter(({ type, message, level, taskId, slow }) => {
     switch (type) {
       case 'log':
         console.log(`  ${LOG_ICONS[level] ?? LOG_ICONS.info} ${chalk.dim(message)}`);
@@ -30,13 +58,14 @@ export function createClassicReporter({ stream = process.stderr } = {}) {
         console.log(`  ${chalk.red('⚠')} ${chalk.dim(message)}\n`);
         break;
       case 'task:start':
-        spinners.set(taskId, ora({ text: message, color: 'red', spinner: 'dots', indent: 2, stream }).start());
+        start(taskId, message, slow);
         break;
-      case 'task:update': {
-        const spinner = spinners.get(taskId);
-        if (spinner) spinner.text = message;
+      case 'task:update':
+        if (tasks.has(taskId)) tasks.get(taskId).spinner.text = message;
         break;
-      }
+      case 'task:output':
+        showOutput(taskId, message);
+        break;
       case 'task:done':
         finish(taskId, 'succeed', chalk.dim(message));
         break;
@@ -48,4 +77,15 @@ export function createClassicReporter({ stream = process.stderr } = {}) {
         break;
     }
   });
+}
+
+/** Tool output worth showing next to the spinner. */
+function isProgressLine(line) {
+  if (/^npm (warn|notice|http)/i.test(line)) return false;
+  if (/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/.test(line)) return false;
+  return /(create|creating|download|fetch|install|resolve|template|scaffold|success|done|complete|added|dependencies|error|fail)/i.test(line);
+}
+
+function truncate(text, maxLength) {
+  return text.length <= maxLength ? text : `${text.slice(0, maxLength - 3)}...`;
 }

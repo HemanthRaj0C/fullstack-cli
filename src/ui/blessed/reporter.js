@@ -15,6 +15,9 @@ export function createBlessedReporter(progressUI) {
       case 'task:update':
         progressUI.addLog(message, 'info', panel);
         break;
+      case 'task:output':
+        if (isMeaningfulLine(message)) progressUI.addLog(message, 'info', panel);
+        break;
       case 'task:done':
         progressUI.addLog(message, 'success', panel);
         break;
@@ -25,4 +28,11 @@ export function createBlessedReporter(progressUI) {
       // task:fail is not logged: the error itself follows, with the reason.
     }
   });
+}
+
+/** Every line stays in the log, so only keep the ones that say something happened. */
+function isMeaningfulLine(line) {
+  if (/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/.test(line)) return false;
+  if (/^npm (warn|notice)/i.test(line)) return false;
+  return /error|creating|success|done|installed|complete/i.test(line);
 }

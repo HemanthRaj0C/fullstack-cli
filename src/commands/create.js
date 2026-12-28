@@ -270,6 +270,7 @@ export async function createProject(projectName, options = {}) {
 
     // ─── Step 3: Frontend ──────────────────────────────────
     sectionHeader(`Frontend Setup ${chalk.dim('· ' + dn(answers.frontend) + ' (' + dn(answers.language) + ')')}`);
+    console.log(`  ${chalk.dim('›')} ${chalk.dim('Setting up')} ${chalk.white(answers.frontend)} ${chalk.dim(`(${dn(answers.language)})`)}`);
     reporter.stepStart('frontend');
     await generateFrontend(answers, projectPath, reporter);
     reporter.stepDone('frontend');
