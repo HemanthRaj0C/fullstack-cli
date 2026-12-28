@@ -2,13 +2,19 @@
  * Safe overwrite: instead of deleting an existing project folder up front, move
  * it aside and only delete it once generation has succeeded. If generation
  * fails — or the process exits abruptly (Ctrl+C, crash) — the original folder
- * is put back.
+ * is put back. A new project that is not finished yet is removed on exit.
+ *
+ * Only folders made by createProjectFolder() are ever deleted: anything else at
+ * that path belongs to somebody else.
  */
 import fsNative from 'node:fs';
+import path from 'node:path';
 import fs from 'fs-extra';
 
 /** backupPath -> projectPath, for backups not yet restored or discarded. */
 const pending = new Map();
+/** Project folders we made that are not finished: ours to delete. */
+const unfinished = new Set();
 let exitHookInstalled = false;
 
 function installExitHook() {
@@ -18,9 +24,36 @@ function installExitHook() {
   process.on('exit', restorePendingBackupsSync);
 }
 
-/** Remove a folder a just-stopped npm may still be writing to for a moment. */
-export function removeFolder(folder) {
-  return fsNative.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+// Retries: a just-stopped npm may still be writing for a moment
+const REMOVE = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+
+/**
+ * Make the folder for a new project. Until leaveFolder(), it is removed when
+ * the program exits.
+ * @param {string} projectPath
+ * @throws if something is there already
+ */
+export function createProjectFolder(projectPath) {
+  installExitHook();
+  try {
+    fsNative.mkdirSync(projectPath);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new Error(`Directory '${path.basename(projectPath)}' already exists! Something else created it just now.`);
+  }
+  unfinished.add(projectPath);
+}
+
+/** Remove what an unfinished run left at projectPath, if anything. */
+export async function removeUnfinished(projectPath) {
+  if (!unfinished.has(projectPath)) return;
+  await fsNative.promises.rm(projectPath, REMOVE);
+  unfinished.delete(projectPath);
+}
+
+/** This folder stays from now on: it is finished, or the user was told about it. */
+export function leaveFolder(projectPath) {
+  unfinished.delete(projectPath);
 }
 
 /**
@@ -43,6 +76,12 @@ export async function backupExisting(projectPath) {
   return backupPath;
 }
 
+/** The user moved this backup, maybe back to projectPath: that is theirs now. */
+function forgetMoved(backupPath, projectPath) {
+  pending.delete(backupPath);
+  unfinished.delete(projectPath);
+}
+
 /**
  * The original folder that an earlier attempt could not put back, if any. Use
  * it instead of a new backup: what is at projectPath now are only leftovers.
@@ -53,7 +92,7 @@ export function findEarlierBackup(projectPath) {
   for (const [backupPath, original] of pending) {
     if (original !== projectPath) continue;
     if (fsNative.existsSync(backupPath)) return backupPath;
-    pending.delete(backupPath); // the user moved it
+    forgetMoved(backupPath, projectPath);
   }
   return null;
 }
@@ -69,7 +108,7 @@ export function keepBackup(backupPath) {
  * @param {string} backupPath
  */
 export async function restoreBackup(projectPath, backupPath) {
-  await removeFolder(projectPath);
+  await removeUnfinished(projectPath);
   await fs.rename(backupPath, projectPath);
   pending.delete(backupPath);
 }
@@ -93,16 +132,15 @@ export async function discardBackup(backupPath) {
   }
 }
 
-/** Synchronously restore every pending backup (used on abrupt exit). */
+/** Put everything back at once: backups restored, unfinished projects removed (used on abrupt exit). */
 export function restorePendingBackupsSync() {
   for (const [backupPath, projectPath] of pending) {
     if (!fsNative.existsSync(backupPath)) {
-      pending.delete(backupPath);
+      forgetMoved(backupPath, projectPath);
       continue;
     }
     try {
-      // Retries cover a scaffold child (npx/npm) still writing while it shuts down.
-      fsNative.rmSync(projectPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      if (unfinished.has(projectPath)) fsNative.rmSync(projectPath, REMOVE);
       fsNative.renameSync(backupPath, projectPath);
       pending.delete(backupPath);
     } catch (err) {
@@ -110,6 +148,19 @@ export function restorePendingBackupsSync() {
       process.stderr.write(
         `\nCould not restore your original folder automatically (${err.code || err.message}).\n` +
         `It is safe at: ${backupPath}\n`
+      );
+    }
+    unfinished.delete(projectPath);
+  }
+
+  for (const projectPath of unfinished) {
+    unfinished.delete(projectPath);
+    try {
+      fsNative.rmSync(projectPath, REMOVE);
+    } catch (err) {
+      process.stderr.write(
+        `\nCould not remove the unfinished project (${err.code || err.message}).\n` +
+        `Delete it yourself: ${projectPath}\n`
       );
     }
   }

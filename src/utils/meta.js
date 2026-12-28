@@ -42,13 +42,27 @@ export function hasSeparateBackend(backend) {
   return backend !== 'nextjs-api';
 }
 
+/** How to install and start the FastAPI backend, from inside backend/. */
+export const PYTHON_UNIX = {
+  install: 'python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt',
+  run: 'source venv/bin/activate && uvicorn main:app --reload --port 5000',
+};
+/** Without "activate": PowerShell refuses to run that script unless its settings are changed. */
+export const PYTHON_WINDOWS = {
+  install: 'python -m venv venv && venv\\Scripts\\python -m pip install -r requirements.txt',
+  run: 'venv\\Scripts\\python -m uvicorn main:app --reload --port 5000',
+};
+
 /**
  * Next steps after generation. Dependencies are already installed for Node
  * projects. Every command runs from the project folder.
  * @param {{projectName: string, frontend: string, backend: string, database: string}} answers
+ * @param {string} [platform]
  * @returns {Array<{title: string, commands: string[]}>}
  */
-export function getNextSteps({ projectName, backend, database }) {
+export function getNextSteps({ projectName, backend, database }, platform = process.platform) {
+  const windows = platform === 'win32';
+  const python = windows ? PYTHON_WINDOWS : PYTHON_UNIX;
   const separate = hasSeparateBackend(backend);
   const isPython = backend === 'fastapi';
   const steps = [{ title: 'Go to your project', commands: [`cd ${projectName}`] }];
@@ -56,7 +70,7 @@ export function getNextSteps({ projectName, backend, database }) {
   if (isPython) {
     steps.push({
       title: 'Set up the Python backend',
-      commands: ['cd backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt'],
+      commands: [`cd backend && ${python.install}`],
     });
   }
 
@@ -69,7 +83,7 @@ export function getNextSteps({ projectName, backend, database }) {
       title: 'Start the backend (terminal 1, from the project folder)',
       commands: [
         isPython
-          ? 'cd backend && source venv/bin/activate && uvicorn main:app --reload --port 5000'
+          ? `cd backend && ${python.run}`
           : 'cd backend && npm run dev',
       ],
     });
@@ -81,7 +95,8 @@ export function getNextSteps({ projectName, backend, database }) {
     steps.push({ title: 'Start the app', commands: ['cd frontend && npm run dev'] });
   }
 
-  return steps;
+  // Windows PowerShell 5, the one that comes with Windows, has no &&
+  return windows ? steps.map((step) => ({ ...step, commands: step.commands.flatMap((c) => c.split(' && ')) })) : steps;
 }
 
 /**

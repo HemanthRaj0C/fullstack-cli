@@ -233,3 +233,16 @@ test('slow cleanups are announced, so a UI never looks frozen', async () => {
   assert.deepEqual(cleaning(await run()), once('Removing the unfinished project...'));
   assert.deepEqual(cleaning(await run({ existing: true })), once('Putting your original folder back...'));
 });
+
+test('a finished project stays when the program exits; one that could not be removed is not reported twice', { skip: asRoot }, async () => {
+  const done = await run();
+  restorePendingBackupsSync();
+  assert.ok(await done.exists('README.md'));
+
+  await sandbox.setBin('npm', `${LOCK_PROJECT}; exit 1`);
+  const failed = await run();
+  assert.equal(failed.error.cleanup, 'cleanup-failed');
+  await fs.chmod(path.join(failed.projectPath, 'locked'), 0o755);
+  restorePendingBackupsSync();
+  assert.ok(await failed.exists('locked/x'), 'the user was told it is still there');
+});

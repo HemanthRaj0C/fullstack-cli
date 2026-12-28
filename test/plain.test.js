@@ -166,3 +166,17 @@ test('SIGTERM while npm runs inside the scaffolder: npm stops too, and the origi
   assert.deepEqual(await fs.readdir(run.cwd), ['shop']);
   assert.deepEqual(await fs.readdir(project), ['mine.txt']);
 });
+
+test('stopped twice, so without waiting: no half project is left behind', async () => {
+  await sandbox.setBin('npx', `trap '' TERM INT; while true; do mkdir -p frontend/node_modules; date > frontend/node_modules/x; sleep 0.02; done`);
+  const run = await start(GIVEN);
+  while (!await fs.pathExists(path.join(run.cwd, 'shop', 'frontend', 'node_modules', 'x'))) await new Promise((r) => { setTimeout(r, 20); });
+  const startedAt = Date.now();
+  run.child.kill('SIGTERM');
+  await new Promise((r) => { setTimeout(r, 300); });
+  run.child.kill('SIGTERM');
+  const [code] = await run.closed;
+  assert.equal(code, 143);
+  assert.ok(Date.now() - startedAt < 2500, 'must not wait for the install');
+  assert.deepEqual(await fs.readdir(run.cwd), []);
+});

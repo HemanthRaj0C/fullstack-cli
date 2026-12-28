@@ -149,3 +149,18 @@ test('a git hook that hangs does not hang the run: the project stays, without th
   assert.equal(result.status, 'no-commit');
   assert.match(result.message, /took too long/);
 });
+
+test('the README also has the commands for Windows', async () => {
+  const read = async (answers) => {
+    const dir = await tempProject();
+    await writeRootFiles({ ...ANSWERS, ...answers }, dir);
+    return fs.readFile(path.join(dir, 'README.md'), 'utf8');
+  };
+  const python = await read({ backend: 'fastapi' });
+  assert.match(python, /### On Windows[^]*python -m venv venv\nvenv\\Scripts\\python -m pip install -r requirements\.txt/);
+  assert.match(python, /venv\\Scripts\\python -m uvicorn main:app/);
+  assert.match(python, /source venv\/bin\/activate/);
+  const node = await read({ backend: 'express' });
+  assert.match(node, /### On Windows/);
+  assert.doesNotMatch(node, /python/);
+});

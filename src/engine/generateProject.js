@@ -2,7 +2,9 @@ import fs from 'fs-extra';
 import { silentReporter } from './reporter.js';
 import { runPreflightChecks } from '../utils/preflight.js';
 import { displayName, hasSeparateBackend } from '../utils/meta.js';
-import { removeFolder, backupExisting, findEarlierBackup, keepBackup, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
+import {
+  backupExisting, createProjectFolder, discardBackup, findEarlierBackup, keepBackup, leaveFolder, removeUnfinished, restoreBackup,
+} from '../utils/safeOverwrite.js';
 import { generateFrontend } from '../generators/frontend.js';
 import { generateBackend } from '../generators/backend.js';
 import { removeNestedGit, writeRootFiles, initGit } from '../generators/finalize.js';
@@ -67,11 +69,11 @@ export async function generateProject(answers, { projectPath, overwrite = false,
     earlierBackup = findEarlierBackup(projectPath);
     if (earlierBackup) {
       backupPath = earlierBackup;
-      await removeFolder(projectPath);
+      await removeUnfinished(projectPath);
     } else if (exists) {
       backupPath = await backupExisting(projectPath);
     }
-    await fs.ensureDir(projectPath);
+    createProjectFolder(projectPath);
     folderCreated = true;
     reporter.stepDone('folder', answers.projectName);
 
@@ -100,6 +102,8 @@ export async function generateProject(answers, { projectPath, overwrite = false,
     const outcome = await undo({ projectPath, backupPath, folderCreated, reporter });
     throw new GenerationError(error, { step, cancelled: signal?.aborted === true, ...outcome });
   }
+
+  leaveFolder(projectPath);
 
   // Outside the try on purpose: the project is finished, so a problem deleting
   // the old copy must never reach the code above that removes the project.
@@ -152,11 +156,12 @@ async function undo({ projectPath, backupPath, folderCreated, reporter }) {
   if (folderCreated) {
     const task = reporter.task('Removing the unfinished project...');
     try {
-      await removeFolder(projectPath);
+      await removeUnfinished(projectPath);
       task.done();
       return { cleanup: 'removed' };
     } catch (cleanupError) {
       task.fail();
+      leaveFolder(projectPath);
       return { cleanup: 'cleanup-failed', cleanupError };
     }
   }

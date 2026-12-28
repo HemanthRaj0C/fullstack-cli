@@ -58,3 +58,15 @@ test('env hints name the variables the templates actually read', async () => {
   assert.match(getEnvHint('mongodb').join('\n'), /MONGODB_URI/);
   assert.deepEqual(getEnvHint('none'), []);
 });
+
+test('Windows: commands that work in cmd and in every PowerShell', () => {
+  const answers = { projectName: 'a', frontend: 'svelte', backend: 'fastapi', database: 'none' };
+  const cmds = allCommands(getNextSteps(answers, 'win32')).split('\n');
+  assert.deepEqual(cmds, [
+    'cd a',
+    'cd backend', 'python -m venv venv', 'venv\\Scripts\\python -m pip install -r requirements.txt',
+    'cd backend', 'venv\\Scripts\\python -m uvicorn main:app --reload --port 5000',
+    'cd frontend', 'npm run dev',
+  ]);
+  assert.match(allCommands(getNextSteps(answers, 'linux')), /python3 -m venv venv && source venv\/bin\/activate/);
+});

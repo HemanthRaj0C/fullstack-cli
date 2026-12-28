@@ -5,7 +5,7 @@
 import path from 'path';
 import fs from 'fs-extra';
 import { runCommand } from '../utils/run.js';
-import { displayName, getFrontendUrl, BACKEND_URL, hasSeparateBackend } from '../utils/meta.js';
+import { displayName, getFrontendUrl, BACKEND_URL, hasSeparateBackend, PYTHON_UNIX, PYTHON_WINDOWS } from '../utils/meta.js';
 
 /**
  * Remove .git folders created by create-next-app etc. inside frontend/ and backend/.
@@ -96,10 +96,10 @@ Thumbs.db
   const frontendUrl = getFrontendUrl(answers.frontend);
   const healthUrl = separate ? `${BACKEND_URL}/api/health` : `${frontendUrl}/api/health`;
   const backendInstall = isPython
-    ? '(cd backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt)'
+    ? `(cd backend && ${PYTHON_UNIX.install})`
     : '(cd backend && npm install)';
   const backendRun = isPython
-    ? 'cd backend && source venv/bin/activate && uvicorn main:app --reload --port 5000'
+    ? `cd backend && ${PYTHON_UNIX.run}`
     : 'cd backend && npm run dev';
 
   const readme = `# ${answers.projectName}
@@ -135,6 +135,16 @@ ${backendRun}
 ` : ''}cd frontend && npm run dev
 \`\`\`
 
+### On Windows
+
+Run the commands one at a time: Windows PowerShell does not know \`&&\`.
+${isPython ? `The backend needs these instead, inside the \`backend\` folder:
+
+\`\`\`powershell
+${PYTHON_WINDOWS.install.split(' && ').join('\n')}
+${PYTHON_WINDOWS.run}
+\`\`\`
+` : ''}
 ### URLs
 - Frontend: ${frontendUrl}
 ${separate ? `- Backend: ${BACKEND_URL}\n` : ''}- Health Check: ${healthUrl}
