@@ -19,6 +19,8 @@ const DATABASE_BRANCHES = {
   none: 'main'
 };
 
+const CLONE_TIMEOUT_MS = 5 * 60 * 1000;
+
 /**
  * Clone the backend template and install its dependencies.
  * @param {{backend: string, database: string}} answers
@@ -43,7 +45,13 @@ export async function generateBackend(answers, projectPath, reporter = silentRep
       '--depth', '1',
       templateUrl,
       'backend'
-    ], { cwd: projectPath, signal: options.signal });
+    ], {
+      cwd: projectPath,
+      signal: options.signal,
+      timeout: CLONE_TIMEOUT_MS,
+      // Fail instead of waiting for a GitHub password nobody can type
+      env: { GIT_TERMINAL_PROMPT: '0' },
+    });
 
     // Remove .git directory to make it user's own project
     await fs.remove(path.join(backendPath, '.git'));
