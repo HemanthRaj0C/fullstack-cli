@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import fs from 'fs-extra';
 import { injectBackendStatus } from '../src/generators/backendStatus.js';
 import { createRecordingReporter } from '../src/engine/reporter.js';
@@ -114,3 +115,12 @@ for (const c of [
     );
   });
 }
+
+test('SvelteKit: the badge uses $state, because new projects are in runes mode', async () => {
+  const { dir } = await makeTempProject('svelte-minimal', 'src/routes/+page.svelte');
+  await injectBackendStatus(dir, 'svelte', false, false, BACKEND_URL);
+  const badge = await fs.readFile(path.join(dir, 'src/lib/components/BackendStatus.svelte'), 'utf8');
+  // A plain "let" is not reactive there: the badge would say "Checking..." forever
+  assert.match(badge, /let backendStatus = \$state\('checking'\);/);
+  assert.match(badge, /let dbStatus = \$state\(null\);/);
+});

@@ -567,8 +567,8 @@ function getSvelteBackendStatusCode(backendUrl) {
   return `<script>
   import { onMount, onDestroy } from 'svelte';
   
-  let backendStatus = 'checking';
-  let dbStatus = null;
+  let backendStatus = $state('checking');
+  let dbStatus = $state(null);
   let interval;
   
   const colors = {
