@@ -126,7 +126,7 @@ export default function BackendStatus() {
   
   const colors: Record<Status, string> = {
     checking: '#ff8a8a',
-    connected: '#ff4d4d',
+    connected: '#22c55e',
     disconnected: '#ff0000'
   }
   
@@ -219,7 +219,7 @@ export default function BackendStatus() {
   
   const colors = {
     checking: '#ff8a8a',
-    connected: '#ff4d4d',
+    connected: '#22c55e',
     disconnected: '#ff0000'
   }
   
@@ -372,7 +372,7 @@ export default function BackendStatus() {
   
   const colors: Record<Status, string> = {
     checking: '#ff8a8a',
-    connected: '#ff4d4d',
+    connected: '#22c55e',
     disconnected: '#ff0000'
   }
   
@@ -462,7 +462,7 @@ export default function BackendStatus() {
   
   const colors = {
     checking: '#ff8a8a',
-    connected: '#ff4d4d',
+    connected: '#22c55e',
     disconnected: '#ff0000'
   }
   
@@ -573,7 +573,7 @@ function getSvelteBackendStatusCode(backendUrl) {
   
   const colors = {
     checking: '#ff8a8a',
-    connected: '#ff4d4d',
+    connected: '#22c55e',
     disconnected: '#ff0000'
   };
   

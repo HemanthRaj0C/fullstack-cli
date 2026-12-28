@@ -124,3 +124,19 @@ test('SvelteKit: the badge uses $state, because new projects are in runes mode',
   assert.match(badge, /let backendStatus = \$state\('checking'\);/);
   assert.match(badge, /let dbStatus = \$state\(null\);/);
 });
+
+test('the dot is green when connected and red when disconnected', async () => {
+  for (const [framework, ts, fixture, rel, badge] of [
+    ['react-vite', false, 'vite-react', 'src/App.jsx', 'src/components/BackendStatus.jsx'],
+    ['react-vite', true, 'vite-react-ts', 'src/App.tsx', 'src/components/BackendStatus.tsx'],
+    ['nextjs', false, 'next-app', 'app/page.js', 'app/components/BackendStatus.jsx'],
+    ['nextjs', true, 'next-app-ts', 'app/page.tsx', 'app/components/BackendStatus.tsx'],
+    ['svelte', false, 'svelte-minimal', 'src/routes/+page.svelte', 'src/lib/components/BackendStatus.svelte'],
+  ]) {
+    const { dir } = await makeTempProject(fixture, rel);
+    await injectBackendStatus(dir, framework, ts, false, BACKEND_URL);
+    const code = await fs.readFile(path.join(dir, badge), 'utf8');
+    assert.match(code, /\bconnected: '#22c55e'/, badge);
+    assert.match(code, /disconnected: '#ff0000'/, badge);
+  }
+});
