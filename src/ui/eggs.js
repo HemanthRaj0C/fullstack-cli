@@ -16,3 +16,8 @@ export function nightRemark(now) {
   const hour = now?.getHours();
   return hour >= 2 && hour < 5 ? text.eggs.night : null;
 }
+
+/** @param {Date} [now] @returns {boolean} December: snow around the welcome box */
+export function isSnowing(now) {
+  return now?.getMonth() === 11;
+}

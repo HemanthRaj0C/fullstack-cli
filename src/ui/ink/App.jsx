@@ -4,7 +4,7 @@ import { Box, Static, useApp, useInput } from 'ink';
 import { createReporter } from '../../engine/reporter.js';
 import { VERSION } from '../../utils/meta.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
-import { nightRemark } from '../eggs.js';
+import { isSnowing, nightRemark } from '../eggs.js';
 import { initialProgress, updateProgress } from '../progress.js';
 import { Failure } from './components/Failure.jsx';
 import { Finish } from './components/Finish.jsx';
@@ -23,7 +23,13 @@ export function History({ items }) {
   return (
     <Static items={items} style={{ width: '100%' }}>
       {({ kind, ...item }, i) => {
-        if (kind === 'welcome') return <Box key={i} marginY={1}><Welcome version={VERSION} remark={nightRemark(item.now)} /></Box>;
+        if (kind === 'welcome') {
+          return (
+            <Box key={i} marginY={1}>
+              <Welcome version={VERSION} remark={nightRemark(item.now)} snow={isSnowing(item.now)} />
+            </Box>
+          );
+        }
         if (kind === 'answers') return <Box key={i} marginBottom={1}><Answers {...item} /></Box>;
         if (kind === 'finish') return <Finish key={i} {...item} />;
         if (kind === 'failure') return <Failure key={i} {...item} />;

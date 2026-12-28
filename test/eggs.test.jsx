@@ -5,7 +5,8 @@ import { renderToString } from 'ink';
 import { render } from 'ink-testing-library';
 import { App, History } from '../src/ui/ink/App.jsx';
 import { Answers } from '../src/ui/ink/Wizard.jsx';
-import { nameRemark, nightRemark } from '../src/ui/eggs.js';
+import { isSnowing, nameRemark, nightRemark } from '../src/ui/eggs.js';
+import { text } from '../src/ui/ink/theme.js';
 import { runPlain } from '../src/ui/plain.js';
 
 const strip = (value) => value.replace(/\x1B\[[0-9;]*m/g, '');
@@ -65,6 +66,40 @@ test('the real app uses the time it was started', () => {
     assert.equal(strip(app.frames.join('\n')).includes(nightRemark(at(3))), shown);
     app.unmount();
   }
+});
+
+// ── December ──
+const day = (month, date) => new Date(2026, month - 1, date, 12);
+const welcome = (now, columns) => draw(<History items={[{ kind: 'welcome', now }]} />, columns).split('\n').map((l) => l.trimEnd());
+
+test('it snows from December 1 to 31', () => {
+  for (const now of [day(12, 1), day(12, 31), new Date(2026, 11, 31, 23, 59)]) assert.equal(isSnowing(now), true, String(now));
+  for (const now of [day(11, 30), new Date(2027, 0, 1, 0, 0), day(6, 1), undefined]) assert.equal(isSnowing(now), false, String(now));
+});
+
+test('snow is one row above and one below the box, and leaves the box as it is', () => {
+  const isSnow = (line) => /^[ *·]+$/.test(line) && /[*·]/.test(line);
+  for (const columns of [30, 40, 80, 120]) {
+    const summer = welcome(day(6, 1), columns).filter(Boolean);
+    const winter = welcome(day(12, 24), columns).filter(Boolean);
+    assert.ok(isSnow(winter[0]) && isSnow(winter.at(-1)), winter.join('\n'));
+    assert.deepEqual(winter.slice(1, -1), summer);
+    for (const line of winter) assert.ok(stringWidth(line) <= columns, `${columns}: ${line}`);
+  }
+});
+
+test('flakes are one column wide everywhere, and no wider than the box', () => {
+  const box = Math.max(...welcome(day(6, 1), 120).map((l) => stringWidth(l)));
+  for (const row of text.eggs.snow) {
+    assert.match(row, /^[ *·]+$/);
+    assert.ok(1 + row.length <= box, row);
+  }
+});
+
+test('a December night has both snow and the sleep line', () => {
+  const out = welcome(new Date(2026, 11, 24, 3), 80).filter(Boolean);
+  assert.ok(out.some((l) => l.includes(text.eggs.night)));
+  assert.match(out[0], /^[ *·]+$/);
 });
 
 // ── CI and pipes ──

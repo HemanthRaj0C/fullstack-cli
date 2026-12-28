@@ -51,6 +51,7 @@ const FINISHED = [
   <Section title="easter eggs">
     {['hello-world', 'sudo'].map((name) => <AnsweredLine key={name} label="Project" value={name} remark={nameRemark(name)} />)}
     <Box marginTop={1}><Welcome version={VERSION} remark={nightRemark(new Date(2026, 0, 1, 3))} /></Box>
+    <Box marginTop={1}><Welcome version={VERSION} snow /></Box>
   </Section>,
 ];
 
