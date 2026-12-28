@@ -35,6 +35,9 @@ export const glyphs = {
   ellipsis: '…',
 };
 
+/** The typing cursor. Swaps the colours itself, so it also shows with NO_COLOR. */
+export const cursor = (character) => `\x1b[7m${character}\x1b[27m`;
+
 export const spinner = {
   // Braille stays inside one cell; star shapes spill into the text in some fonts
   frames: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],

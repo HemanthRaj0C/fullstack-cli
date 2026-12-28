@@ -9,9 +9,15 @@ import { Welcome } from '../src/ui/ink/components/Welcome.jsx';
 import { AnsweredLine } from '../src/ui/ink/components/AnsweredLine.jsx';
 import { StepLine } from '../src/ui/ink/components/StepLine.jsx';
 import { Spinner } from '../src/ui/ink/components/Spinner.jsx';
+import { Select } from '../src/ui/ink/components/Select.jsx';
+import { TextInput } from '../src/ui/ink/components/TextInput.jsx';
 import { HintFooter } from '../src/ui/ink/components/HintFooter.jsx';
-import { spinner, styles, text } from '../src/ui/ink/theme.js';
+import { spinner, styles } from '../src/ui/ink/theme.js';
 import { VERSION } from '../src/utils/meta.js';
+import { describeProjectNameError } from '../src/utils/projectName.js';
+import { getBackendChoices } from '../src/utils/stack.js';
+
+const canType = Boolean(process.stdin.isTTY);
 
 function Section({ title, children }) {
   return (
@@ -43,27 +49,68 @@ const FINISHED = [
   </Section>,
 ];
 
-function Preview({ width }) {
+const BACKENDS = getBackendChoices('react-vite');
+
+/** Two real questions: type a name, pick a backend. Esc goes back and keeps the answer. */
+function Questions({ onDone }) {
+  const [project, setProject] = useState('');
+  const [asking, setAsking] = useState('project');
+
+  if (asking === 'project') {
+    return (
+      <TextInput
+        key="project"
+        label="Project name"
+        placeholder="my-fullstack-app"
+        initialValue={project}
+        validate={describeProjectNameError}
+        onSubmit={(name) => { setProject(name); setAsking('backend'); }}
+      />
+    );
+  }
+  return (
+    <>
+      <AnsweredLine label="Project" value={project} />
+      <Select
+        key="backend"
+        label="Backend"
+        choices={BACKENDS}
+        onSelect={(backend) => onDone({ project, backend: BACKENDS.find((c) => c.value === backend).name })}
+        onBack={() => setAsking('project')}
+      />
+    </>
+  );
+}
+
+function Running({ answers }) {
   const { exit } = useApp();
   const [verb, setVerb] = useState(0);
   const [startedAt] = useState(() => Date.now());
   useInput((input) => {
     if (input === 'q') exit();
     if (input === 'v') setVerb((n) => (n + 1) % spinner.verbs.length);
-  }, { isActive: Boolean(process.stdin.isTTY) });
+  }, { isActive: canType });
 
+  return (
+    <>
+      {answers && <AnsweredLine label="Project" value={answers.project} />}
+      {answers && <AnsweredLine label="Backend" value={answers.backend} />}
+      <Spinner verb={spinner.verbs[verb]} subject="the backend" startedAt={startedAt} />
+      <HintFooter hints={['v for the next spinner word', 'q to quit']} />
+    </>
+  );
+}
+
+function Preview({ width }) {
+  const [answers, setAnswers] = useState(null);
   return (
     <>
       <Static items={FINISHED}>
         {(section, i) => <Box key={i} width={width}>{section}</Box>}
       </Static>
       <Box flexDirection="column" width={width}>
-        <Section title="live: the running step and the key hints">
-          <Spinner verb={spinner.verbs[verb]} subject="the backend" startedAt={startedAt} />
-          <Box marginTop={1}>
-            <HintFooter hints={[text.hints.move, text.hints.select, text.hints.back]} />
-          </Box>
-          <HintFooter hints={['v for the next spinner word', 'q to quit']} />
+        <Section title="live: try it">
+          {canType && !answers ? <Questions onDone={setAnswers} /> : <Running answers={answers} />}
         </Section>
       </Box>
     </>
@@ -73,4 +120,4 @@ function Preview({ width }) {
 const width = Number(process.argv[2]) || undefined;
 const app = renderUI(<Preview width={width} />);
 // Without a keyboard there is no way to press q: draw once and stop
-if (!process.stdin.isTTY) app.unmount();
+if (!canType) app.unmount();
