@@ -1,4 +1,5 @@
 import { SIGNAL_EXIT_CODES } from '../../runProject.js';
+import { surviveClosedOutput } from '../../utils/closedOutput.js';
 import { App } from './App.jsx';
 import { renderUI } from './render.jsx';
 
@@ -19,11 +20,13 @@ export async function runUI({ given, folderExists, generate, countProject }) {
   let exitCode = SIGNAL_EXIT_CODES.SIGINT;
 
   // E.g. `kill`, or closing the terminal window
-  const listeners = Object.entries(SIGNAL_EXIT_CODES).map(([signal, code]) => [signal, () => {
+  const stopWith = (code) => () => {
     exitCode = code;
     interrupt();
-  }]);
+  };
+  const listeners = Object.entries(SIGNAL_EXIT_CODES).map(([signal, code]) => [signal, stopWith(code)]);
   for (const [signal, listener] of listeners) process.on(signal, listener);
+  surviveClosedOutput([process.stdin, process.stdout, process.stderr], stopWith(SIGNAL_EXIT_CODES.SIGHUP));
 
   const app = renderUI(
     <App
@@ -33,11 +36,14 @@ export async function runUI({ given, folderExists, generate, countProject }) {
       countProject={countProject}
       onReady={(fn) => { interrupt = fn; }}
     />,
-    { exitOnCtrlC: false }
+    // interactive: we only get here when it is; Ink's own check would show no questions with an empty CI=
+    { exitOnCtrlC: false, interactive: true }
   );
 
   try {
     const result = await app.waitUntilExit();
+    // Terminal closed at a question: nothing keeps Node waiting any more, so Ink ends by itself
+    if (!result) return { status: 'interrupted', exitCode: SIGNAL_EXIT_CODES.SIGHUP };
     return result.status === 'interrupted' ? { ...result, exitCode } : result;
   } finally {
     for (const [signal, listener] of listeners) process.off(signal, listener);

@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { isInteractive } from './cliOptions.js';
 import { generateProject } from './engine/generateProject.js';
+import { surviveClosedOutput } from './utils/closedOutput.js';
 import { disableColorIfAsked } from './utils/noColor.js';
 import { countProject } from './utils/projectCount.js';
 
@@ -66,11 +67,10 @@ async function runWithSignals(task) {
     controller.abort();
     setTimeout(() => process.exit(exitCode), STOP_TIMEOUT_MS).unref();
   };
-  // "create-fs-cli … | head -1": the reader is gone, but the project still matters
-  const ignoreClosedPipe = (error) => { if (error.code !== 'EPIPE') throw error; };
 
   for (const name of Object.keys(SIGNAL_EXIT_CODES)) process.on(name, onSignal);
-  for (const stream of [process.stdout, process.stderr]) stream.on('error', ignoreClosedPipe);
+  // "create-fs-cli … | head -1": the reader is gone, but the project still matters
+  surviveClosedOutput([process.stdout, process.stderr]);
   try {
     return { ...(await task(controller.signal)), exitCode };
   } finally {
