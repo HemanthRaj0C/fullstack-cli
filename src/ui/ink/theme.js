@@ -78,4 +78,22 @@ export const text = {
     back: 'esc to go back',
     quit: 'ctrl+c to quit',
   },
+  /** What the spinner says is being worked on: "Brewing the frontend…". */
+  subjects: {
+    preflight: 'the tools',
+    folder: 'the folder',
+    frontend: 'the frontend',
+    backend: 'the backend',
+    finalize: 'the finishing touches',
+  },
+  stopping: { verb: 'Stopping', subject: 'and cleaning up', hint: 'ctrl+c again to quit right now' },
+  stopped: 'Stopped',
+  /** What happened to the project folder after a run that did not finish. */
+  cleanup: {
+    none: () => 'Nothing was changed.',
+    removed: () => 'The unfinished project was removed.',
+    restored: () => 'Your original folder is back as it was.',
+    'cleanup-failed': ({ cleanupError }) => `The unfinished project could not be removed: ${cleanupError?.message}`,
+    'restore-failed': ({ backupPath }) => `Your original folder could not be put back. It is safe at ${backupPath}`,
+  },
 };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'fs-extra';
 import { generateProject } from '../src/engine/generateProject.js';
-import { createRecordingReporter } from '../src/engine/reporter.js';
+import { createReporter } from '../src/engine/reporter.js';
 import { createSandbox } from './helpers.js';
 
 const asRoot = process.getuid?.() === 0 && 'root ignores permissions';
@@ -20,16 +20,21 @@ beforeEach(async () => {
   await sandbox.setBin('npm', 'exit 0');
 });
 
-async function run({ answers = VITE_EXPRESS, existing = false, overwrite = existing } = {}) {
+async function run({ answers = VITE_EXPRESS, existing = false, overwrite = existing, cancelOn } = {}) {
   const cwd = await fs.mkdtemp(path.join(sandbox.root, 'run-'));
   const projectPath = path.join(cwd, 'app');
   if (existing) await fs.outputFile(path.join(projectPath, 'old', 'mine.txt'), 'mine');
   if (typeof existing === 'function') await existing(projectPath);
 
-  const { reporter, events } = createRecordingReporter();
+  const events = [];
+  const controller = new AbortController();
+  const reporter = createReporter((event) => {
+    events.push(event);
+    if (cancelOn?.(event)) controller.abort();
+  });
   let error = null;
   try {
-    await generateProject({ projectName: 'app', ...answers }, { projectPath, overwrite, reporter });
+    await generateProject({ projectName: 'app', ...answers }, { projectPath, overwrite, reporter, signal: controller.signal });
   } catch (err) {
     error = err;
   }
@@ -134,4 +139,31 @@ test('if the old copy cannot be deleted, the finished project is kept with a war
   assert.ok(await r.exists('README.md'));
   assert.match(r.events.at(-1).message, /Could not delete the old copy/);
   assert.equal(r.events.at(-1).type, 'warn');
+});
+
+const cancels = [
+  { during: 'the scaffold', npx: 'echo busy; exec sleep 30', on: (e) => e.type === 'task:output' },
+  { during: 'the frontend install', npm: 'exec sleep 30', on: (e) => /^Installing frontend/.test(e.message) },
+  { during: 'the backend install', npm: `${IN_BACKEND} exec sleep 30;; esac`, on: (e) => /^Installing backend/.test(e.message) },
+  { during: 'the last step', on: (e) => e.message === 'Git repository initialized' },
+];
+for (const { during, npx, npm, on } of cancels) {
+  test(`cancelling during ${during} stops quickly and puts the disk back`, async () => {
+    if (npx) await sandbox.setBin('npx', npx);
+    if (npm) await sandbox.setBin('npm', npm);
+    const startedAt = Date.now();
+    for (const existing of [false, true]) {
+      const r = await run({ existing, cancelOn: on });
+      assert.equal(r.error?.cancelled, true, r.error?.message);
+      assert.equal(r.error.cleanup, existing ? 'restored' : 'removed');
+      assert.deepEqual(await r.siblings(), existing ? ['app'] : []);
+      assert.equal(r.events.filter((e) => /^Scaffolding/.test(e.message)).length, 1, 'must not try the fallback');
+    }
+    assert.ok(Date.now() - startedAt < 10_000);
+  });
+}
+
+test('an ordinary failure is not marked as cancelled', async () => {
+  await sandbox.setBin('npx', 'exit 1');
+  assert.equal((await run()).error.cancelled, false);
 });

@@ -1,7 +1,7 @@
-import { execa } from 'execa';
 import path from 'path';
 import fs from 'fs-extra';
 import { silentReporter } from '../engine/reporter.js';
+import { runCommand } from '../utils/run.js';
 
 // GitHub template repositories
 const TEMPLATES = {
@@ -24,7 +24,7 @@ const DATABASE_BRANCHES = {
  * @param {{backend: string, database: string}} answers
  * @param {string} projectPath
  * @param {ReturnType<typeof import('../engine/reporter.js').createReporter>} [reporter]
- * @param {{installTimeoutMs?: number}} [options]
+ * @param {{installTimeoutMs?: number, signal?: AbortSignal}} [options] - signal: stops the running command
  */
 export async function generateBackend(answers, projectPath, reporter = silentReporter, options = {}) {
   const { backend, database } = answers;
@@ -36,14 +36,14 @@ export async function generateBackend(answers, projectPath, reporter = silentRep
     const backendPath = path.join(projectPath, 'backend');
     const isPython = backend === 'fastapi';
     
-    await execa('git', [
+    await runCommand('git', [
       'clone',
       '-b', branch,
       '--single-branch',
       '--depth', '1',
       templateUrl,
       'backend'
-    ], { cwd: projectPath });
+    ], { cwd: projectPath, signal: options.signal });
 
     // Remove .git directory to make it user's own project
     await fs.remove(path.join(backendPath, '.git'));
@@ -70,7 +70,7 @@ export async function generateBackend(answers, projectPath, reporter = silentRep
     }
 
     task.update('Installing backend dependencies...');
-    const install = await installBackendDependencies(backendPath, { timeoutMs: options.installTimeoutMs });
+    const install = await installBackendDependencies(backendPath, { timeoutMs: options.installTimeoutMs, signal: options.signal });
     if (install.status === 'timed-out') {
       task.warn(install.message);
     } else {
@@ -89,13 +89,13 @@ const BACKEND_INSTALL_TIMEOUT_MS = 8 * 60 * 1000;
  * after timeoutMs and becomes a warning: the project is kept, and the user can
  * run the install later. Any other failure still fails the run.
  * @param {string} backendPath
- * @param {{timeoutMs?: number, command?: string, args?: string[]}} [options] - command/args are for tests
+ * @param {{timeoutMs?: number, signal?: AbortSignal, command?: string, args?: string[]}} [options] - command/args are for tests
  * @returns {Promise<{status: 'installed'} | {status: 'timed-out', message: string}>}
  */
 export async function installBackendDependencies(backendPath, options = {}) {
-  const { timeoutMs = BACKEND_INSTALL_TIMEOUT_MS, command = 'npm', args = ['install'] } = options;
+  const { timeoutMs = BACKEND_INSTALL_TIMEOUT_MS, command = 'npm', args = ['install'], signal } = options;
   try {
-    await execa(command, args, { cwd: backendPath, all: true, timeout: timeoutMs, forceKillAfterTimeout: 2000 });
+    await runCommand(command, args, { cwd: backendPath, signal, all: true, timeout: timeoutMs, forceKillAfterTimeout: 2000 });
     return { status: 'installed' };
   } catch (error) {
     if (error.timedOut) {

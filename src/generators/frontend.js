@@ -1,8 +1,8 @@
-import { execa } from 'execa';
 import path from 'path';
 import fs from 'fs-extra';
 import { injectBackendStatus } from './backendStatus.js';
 import { silentReporter } from '../engine/reporter.js';
+import { runCommand } from '../utils/run.js';
 
 const SCAFFOLD_TIMEOUT_MS = 8 * 60 * 1000;
 const UNEXPECTED_DEV_SERVER_PATTERNS = [
@@ -70,27 +70,28 @@ function getFrontendScaffoldAttempts(frontend, language = 'js') {
  * @param {{frontend: string, language?: string, backend: string}} answers
  * @param {string} projectPath
  * @param {ReturnType<typeof import('../engine/reporter.js').createReporter>} [reporter]
+ * @param {{signal?: AbortSignal}} [options] - signal: stops the running command
  */
-export async function generateFrontend(answers, projectPath, reporter = silentReporter) {
+export async function generateFrontend(answers, projectPath, reporter = silentReporter, { signal } = {}) {
   const { frontend, language = 'js' } = answers;
   const backendHealthUrl = answers.backend === 'nextjs-api' ? '/api/health' : 'http://localhost:5000/api/health';
 
   switch (frontend) {
     case 'nextjs':
-      await generateNextJS(answers, projectPath, backendHealthUrl, language, reporter);
+      await generateNextJS(answers, projectPath, backendHealthUrl, language, reporter, signal);
       break;
     case 'react-vite':
-      await generateReactVite(answers, projectPath, backendHealthUrl, language, reporter);
+      await generateReactVite(answers, projectPath, backendHealthUrl, language, reporter, signal);
       break;
     case 'svelte':
-      await generateSvelte(answers, projectPath, backendHealthUrl, language, reporter);
+      await generateSvelte(answers, projectPath, backendHealthUrl, language, reporter, signal);
       break;
     default:
       throw new Error(`Unsupported frontend: ${frontend}`);
   }
 }
 
-async function generateNextJS(answers, projectPath, backendHealthUrl, language, reporter) {
+async function generateNextJS(answers, projectPath, backendHealthUrl, language, reporter, signal) {
   reporter.log(`Running create-next-app (${getLanguageDisplayName(language)}) in non-interactive mode...`);
 
   try {
@@ -98,7 +99,8 @@ async function generateNextJS(answers, projectPath, backendHealthUrl, language, 
       'Next.js',
       getFrontendScaffoldAttempts('nextjs', language),
       projectPath,
-      reporter
+      reporter,
+      signal
     );
 
     reporter.log('Next.js project created', 'success');
@@ -107,7 +109,7 @@ async function generateNextJS(answers, projectPath, backendHealthUrl, language, 
     const frontendPath = path.join(projectPath, 'frontend');
     const packageJson = await fs.readJSON(path.join(frontendPath, 'package.json'));
     const isTypeScript = !!packageJson.devDependencies?.typescript;
-    await ensureFrontendDependencies(frontendPath, reporter);
+    await ensureFrontendDependencies(frontendPath, reporter, signal);
 
     // Inject BackendStatus component
     await injectBackendStatus(frontendPath, 'nextjs', isTypeScript, answers.backend === 'nextjs-api', backendHealthUrl, reporter);
@@ -117,7 +119,7 @@ async function generateNextJS(answers, projectPath, backendHealthUrl, language, 
   }
 }
 
-async function generateReactVite(answers, projectPath, backendHealthUrl, language, reporter) {
+async function generateReactVite(answers, projectPath, backendHealthUrl, language, reporter, signal) {
   reporter.log(`Running create-vite (${getLanguageDisplayName(language)}) in non-interactive mode...`);
 
   try {
@@ -125,7 +127,8 @@ async function generateReactVite(answers, projectPath, backendHealthUrl, languag
       'Vite',
       getFrontendScaffoldAttempts('react-vite', language),
       projectPath,
-      reporter
+      reporter,
+      signal
     );
 
     reporter.log('React + Vite project created', 'success');
@@ -133,7 +136,7 @@ async function generateReactVite(answers, projectPath, backendHealthUrl, languag
     // Detect if TypeScript was chosen
     const frontendPath = path.join(projectPath, 'frontend');
     const isTypeScript = await detectViteTypeScript(frontendPath);
-    await ensureFrontendDependencies(frontendPath, reporter);
+    await ensureFrontendDependencies(frontendPath, reporter, signal);
 
     // Inject BackendStatus component
     await injectBackendStatus(frontendPath, 'react-vite', isTypeScript, false, backendHealthUrl, reporter);
@@ -143,7 +146,7 @@ async function generateReactVite(answers, projectPath, backendHealthUrl, languag
   }
 }
 
-async function generateSvelte(answers, projectPath, backendHealthUrl, language, reporter) {
+async function generateSvelte(answers, projectPath, backendHealthUrl, language, reporter, signal) {
   reporter.log(`Running Svelte scaffold (${getLanguageDisplayName(language)}) with compatibility fallbacks...`);
 
   try {
@@ -151,7 +154,8 @@ async function generateSvelte(answers, projectPath, backendHealthUrl, language, 
       'SvelteKit',
       getFrontendScaffoldAttempts('svelte', language),
       projectPath,
-      reporter
+      reporter,
+      signal
     );
 
     reporter.log('SvelteKit project created', 'success');
@@ -160,7 +164,7 @@ async function generateSvelte(answers, projectPath, backendHealthUrl, language, 
     const frontendPath = path.join(projectPath, 'frontend');
     const files = await fs.readdir(frontendPath);
     const isTypeScript = files.includes('tsconfig.json');
-    await ensureFrontendDependencies(frontendPath, reporter);
+    await ensureFrontendDependencies(frontendPath, reporter, signal);
 
     // Inject BackendStatus component
     await injectBackendStatus(frontendPath, 'svelte', isTypeScript, false, backendHealthUrl, reporter);
@@ -170,13 +174,14 @@ async function generateSvelte(answers, projectPath, backendHealthUrl, language, 
   }
 }
 
-async function runScaffoldCommand(label, command, args, cwd, reporter) {
+async function runScaffoldCommand(label, command, args, cwd, reporter, signal) {
   let combinedOutput = '';
   let detectedUnexpectedDevServer = false;
   const task = reporter.task(`Scaffolding ${label}...`, { slow: true });
 
-  const subprocess = execa(command, args, {
+  const subprocess = runCommand(command, args, {
     cwd,
+    signal,
     all: true,
     timeout: SCAFFOLD_TIMEOUT_MS,
     env: {
@@ -241,7 +246,7 @@ function stripAnsi(value) {
   return value.replace(/\x1B\[[0-9;]*[A-Za-z]/g, '');
 }
 
-async function runFrameworkScaffold(label, attempts, projectPath, reporter) {
+async function runFrameworkScaffold(label, attempts, projectPath, reporter, signal) {
   const errors = [];
   const frontendPath = path.join(projectPath, 'frontend');
 
@@ -251,9 +256,10 @@ async function runFrameworkScaffold(label, attempts, projectPath, reporter) {
     }
 
     try {
-      await runScaffoldCommand(label, attempt.command, attempt.args, projectPath, reporter);
+      await runScaffoldCommand(label, attempt.command, attempt.args, projectPath, reporter, signal);
       return;
     } catch (error) {
+      if (signal?.aborted) throw error; // cancelled, so no second attempt
       errors.push(`${attempt.command} ${attempt.args.join(' ')} -> ${error.message}`);
     }
   }
@@ -277,7 +283,7 @@ async function detectViteTypeScript(frontendPath) {
   return false;
 }
 
-async function ensureFrontendDependencies(frontendPath, reporter) {
+async function ensureFrontendDependencies(frontendPath, reporter, signal) {
   const nodeModulesPath = path.join(frontendPath, 'node_modules');
 
   if (await fs.pathExists(nodeModulesPath)) {
@@ -288,8 +294,9 @@ async function ensureFrontendDependencies(frontendPath, reporter) {
   const task = reporter.task('Installing frontend dependencies...');
 
   try {
-    const subprocess = execa('npm', ['install'], {
+    const subprocess = runCommand('npm', ['install'], {
       cwd: frontendPath,
+      signal,
       all: true,
       timeout: SCAFFOLD_TIMEOUT_MS,
       env: {

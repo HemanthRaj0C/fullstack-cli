@@ -27,12 +27,25 @@ function start({ given, folderExists }) {
   return { given: known, notice, ...nextQuestion(0, { projectName: typed }, { given: known, folderExists }) };
 }
 
+/** The questions answered so far, one line each. */
+export function Answers({ answers, notice, count = QUESTIONS.length }) {
+  return (
+    <Box flexDirection="column">
+      {notice && <StepLine status="warning">{notice}</StepLine>}
+      {QUESTIONS.slice(0, count).map(({ id, short }) => {
+        if (id === 'overwrite') return answers.overwrite && <AnsweredLine key={id} label={short} value={text.overwrite.answered} />;
+        return <AnsweredLine key={id} label={short} value={displayName(answers[id])} />;
+      })}
+    </Box>
+  );
+}
+
 /**
  * Asks everything needed to create a project. Answered questions become one line.
  * @param {object} props
  * @param {object} [props.given] - answers that are already known, e.g. from the command line
  * @param {(name: string) => boolean} props.folderExists
- * @param {(answers: object) => void} props.onDone
+ * @param {(answers: object, notice: string | null) => void} props.onDone - notice: shown above the answers
  */
 export function Wizard({ given = {}, folderExists, onDone }) {
   const [state, setState] = useState(() => start({ given, folderExists }));
@@ -41,7 +54,7 @@ export function Wizard({ given = {}, folderExists, onDone }) {
   const question = QUESTIONS[index];
 
   useEffect(() => {
-    if (!question) onDone(answers);
+    if (!question) onDone(answers, notice);
   }, [question]);
 
   const answer = (value) => setState({
@@ -61,11 +74,7 @@ export function Wizard({ given = {}, folderExists, onDone }) {
 
   return (
     <Box flexDirection="column">
-      {notice && <StepLine status="warning">{notice}</StepLine>}
-      {QUESTIONS.slice(0, index).map(({ id, short }) => {
-        if (id === 'overwrite') return answers.overwrite && <AnsweredLine key={id} label={short} value={text.overwrite.answered} />;
-        return <AnsweredLine key={id} label={short} value={displayName(answers[id])} />;
-      })}
+      <Answers answers={answers} notice={notice} count={index} />
 
       {question?.id === 'projectName' && (
         <TextInput

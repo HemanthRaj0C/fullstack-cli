@@ -18,6 +18,11 @@ function installExitHook() {
   process.on('exit', restorePendingBackupsSync);
 }
 
+/** Remove a folder a just-stopped npm may still be writing to for a moment. */
+export function removeFolder(folder) {
+  return fsNative.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
 /**
  * Move an existing project folder aside.
  * @param {string} projectPath
@@ -38,7 +43,7 @@ export async function backupExisting(projectPath) {
  * @param {string} backupPath
  */
 export async function restoreBackup(projectPath, backupPath) {
-  await fs.remove(projectPath);
+  await removeFolder(projectPath);
   await fs.rename(backupPath, projectPath);
   pending.delete(backupPath);
 }

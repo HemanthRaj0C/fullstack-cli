@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import { silentReporter } from './reporter.js';
 import { runPreflightChecks } from '../utils/preflight.js';
 import { displayName, hasSeparateBackend } from '../utils/meta.js';
-import { backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
+import { removeFolder, backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
 import { generateFrontend } from '../generators/frontend.js';
 import { generateBackend } from '../generators/backend.js';
 import { removeNestedGit, writeRootFiles, initGit } from '../generators/finalize.js';
@@ -15,15 +15,17 @@ export class GenerationError extends Error {
    * @param {'preflight'|'folder'|'frontend'|'backend'|'finalize'} details.step
    * @param {'none'|'removed'|'cleanup-failed'|'restored'|'restore-failed'} details.cleanup
    * @param {Error} [details.cleanupError] - why the cleanup or restore failed
+   * @param {boolean} [details.cancelled] - stopped on request, not a real failure
    * @param {string} [details.backupPath] - where the original folder is, if it could not be restored
    */
-  constructor(cause, { step, cleanup, cleanupError, backupPath }) {
+  constructor(cause, { step, cleanup, cleanupError, backupPath, cancelled = false }) {
     super(cause.message, { cause });
     this.name = 'GenerationError';
     this.step = step;
     this.cleanup = cleanup;
     this.cleanupError = cleanupError;
     this.backupPath = backupPath;
+    this.cancelled = cancelled;
   }
 }
 
@@ -37,14 +39,16 @@ export class GenerationError extends Error {
  * @param {string} options.projectPath
  * @param {boolean} [options.overwrite] - the user agreed to replace an existing folder
  * @param {ReturnType<typeof import('./reporter.js').createReporter>} [options.reporter]
+ * @param {AbortSignal} [options.signal] - cancels the run; the disk is put back as for a failure
  * @throws {GenerationError}
  */
-export async function generateProject(answers, { projectPath, overwrite = false, reporter = silentReporter }) {
+export async function generateProject(answers, { projectPath, overwrite = false, reporter = silentReporter, signal }) {
   let step;
   let backupPath = null;
   let folderCreated = false;
 
   const start = (name, message) => {
+    signal?.throwIfAborted();
     step = name;
     reporter.stepStart(name, message);
   };
@@ -68,14 +72,14 @@ export async function generateProject(answers, { projectPath, overwrite = false,
     const frontend = `${displayName(answers.frontend)} (${displayName(answers.language)})`;
     start('frontend', frontend);
     reporter.log(`Setting up ${answers.frontend} (${displayName(answers.language)})`);
-    await generateFrontend(answers, projectPath, reporter);
+    await generateFrontend(answers, projectPath, reporter, { signal });
     reporter.stepDone('frontend', `${frontend} ready`);
 
     if (hasSeparateBackend(answers.backend)) {
       const backend = displayName(answers.backend);
       start('backend', backend);
       reporter.log(`Setting up ${answers.backend}`);
-      await generateBackend(answers, projectPath, reporter);
+      await generateBackend(answers, projectPath, reporter, { signal });
       reporter.stepDone('backend', `${backend} ready`);
     } else {
       reporter.stepDone('backend', 'integrated with Next.js');
@@ -83,11 +87,12 @@ export async function generateProject(answers, { projectPath, overwrite = false,
 
     start('finalize');
     await finalize(answers, projectPath, reporter);
+    signal?.throwIfAborted();
     reporter.stepDone('finalize');
   } catch (error) {
     reporter.stepFail(step, error.message);
     const outcome = await undo({ projectPath, backupPath, folderCreated });
-    throw new GenerationError(error, { step, ...outcome });
+    throw new GenerationError(error, { step, cancelled: signal?.aborted === true, ...outcome });
   }
 
   // Outside the try on purpose: the project is finished, so a problem deleting
@@ -131,7 +136,7 @@ async function undo({ projectPath, backupPath, folderCreated }) {
 
   if (folderCreated) {
     try {
-      await fs.remove(projectPath);
+      await removeFolder(projectPath);
       return { cleanup: 'removed' };
     } catch (cleanupError) {
       return { cleanup: 'cleanup-failed', cleanupError };

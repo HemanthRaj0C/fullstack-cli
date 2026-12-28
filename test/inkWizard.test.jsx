@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import stringWidth from 'string-width';
 import { Box, renderToString } from 'ink';
 import { render } from 'ink-testing-library';
-import { WelcomeOnce } from '../src/ui/ink/run.jsx';
+import { History } from '../src/ui/ink/App.jsx';
 import { Wizard } from '../src/ui/ink/Wizard.jsx';
 
 const UP = '\x1b[A', DOWN = '\x1b[B', ENTER = '\r', ESC = '\x1b', CLEAR = '\x15';
@@ -160,7 +160,7 @@ test('a long notice wraps under its own text', async () => {
 
 test('the welcome box, printed once at the top, fits narrow windows', () => {
   for (const columns of [30, 40, 44, 45, 80]) {
-    for (const line of strip(renderToString(<WelcomeOnce />, { columns })).split('\n')) {
+    for (const line of strip(renderToString(<History items={[{ kind: 'welcome' }]} />, { columns })).split('\n')) {
       assert.ok(stringWidth(line.trimEnd()) <= columns, `${columns}: ${line}`);
     }
   }
