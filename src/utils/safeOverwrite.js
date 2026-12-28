@@ -31,10 +31,36 @@ export function removeFolder(folder) {
  */
 export async function backupExisting(projectPath) {
   const backupPath = `${projectPath}.fs-cli-backup-${Date.now()}`;
-  await fs.rename(projectPath, backupPath);
+  // First, so an exit right after the move still puts the folder back
   pending.set(backupPath, projectPath);
   installExitHook();
+  try {
+    await fs.rename(projectPath, backupPath);
+  } catch (error) {
+    pending.delete(backupPath);
+    throw error;
+  }
   return backupPath;
+}
+
+/**
+ * The original folder that an earlier attempt could not put back, if any. Use
+ * it instead of a new backup: what is at projectPath now are only leftovers.
+ * @param {string} projectPath
+ * @returns {string | null}
+ */
+export function findEarlierBackup(projectPath) {
+  for (const [backupPath, original] of pending) {
+    if (original !== projectPath) continue;
+    if (fsNative.existsSync(backupPath)) return backupPath;
+    pending.delete(backupPath); // the user moved it
+  }
+  return null;
+}
+
+/** The project is finished: leave this backup where it is, also on exit. */
+export function keepBackup(backupPath) {
+  pending.delete(backupPath);
 }
 
 /**

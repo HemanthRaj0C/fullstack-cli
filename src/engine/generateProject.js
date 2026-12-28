@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import { silentReporter } from './reporter.js';
 import { runPreflightChecks } from '../utils/preflight.js';
 import { displayName, hasSeparateBackend } from '../utils/meta.js';
-import { removeFolder, backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
+import { removeFolder, backupExisting, findEarlierBackup, keepBackup, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
 import { generateFrontend } from '../generators/frontend.js';
 import { generateBackend } from '../generators/backend.js';
 import { removeNestedGit, writeRootFiles, initGit } from '../generators/finalize.js';
@@ -45,6 +45,7 @@ export class GenerationError extends Error {
 export async function generateProject(answers, { projectPath, overwrite = false, reporter = silentReporter, signal }) {
   let step;
   let backupPath = null;
+  let earlierBackup = null; // from an attempt that could not put the folder back
   let folderCreated = false;
 
   const start = (name, message) => {
@@ -59,10 +60,15 @@ export async function generateProject(answers, { projectPath, overwrite = false,
     reporter.stepDone('preflight', 'required tools detected');
 
     start('folder');
-    if (await fs.pathExists(projectPath)) {
-      if (!overwrite) {
-        throw new Error(`Directory '${answers.projectName}' already exists! Please choose a different name.`);
-      }
+    const exists = await fs.pathExists(projectPath);
+    if (exists && !overwrite) {
+      throw new Error(`Directory '${answers.projectName}' already exists! Please choose a different name.`);
+    }
+    earlierBackup = findEarlierBackup(projectPath);
+    if (earlierBackup) {
+      backupPath = earlierBackup;
+      await removeFolder(projectPath);
+    } else if (exists) {
       backupPath = await backupExisting(projectPath);
     }
     await fs.ensureDir(projectPath);
@@ -97,7 +103,11 @@ export async function generateProject(answers, { projectPath, overwrite = false,
 
   // Outside the try on purpose: the project is finished, so a problem deleting
   // the old copy must never reach the code above that removes the project.
-  if (backupPath) {
+  if (earlierBackup) {
+    // The user was told it is safe there, so it is not ours to delete any more
+    keepBackup(earlierBackup);
+    reporter.warn(`Your original folder is still at ${earlierBackup}; delete it yourself when you no longer need it.`);
+  } else if (backupPath) {
     const task = reporter.task('Deleting the old copy of your folder...');
     const discarded = await discardBackup(backupPath);
     task.done();

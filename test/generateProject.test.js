@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { generateProject } from '../src/engine/generateProject.js';
 import { createReporter } from '../src/engine/reporter.js';
+import { restorePendingBackupsSync } from '../src/utils/safeOverwrite.js';
 import { createSandbox } from './helpers.js';
 
 const asRoot = process.getuid?.() === 0 && 'root ignores permissions';
@@ -125,6 +126,60 @@ test('a failed restore keeps the original safe and says where it is', { skip: as
   assert.ok(r.error.cleanupError instanceof Error);
   assert.equal(await fs.readFile(path.join(r.error.backupPath, 'old', 'mine.txt'), 'utf8'), 'mine');
 });
+
+/** A failed overwrite whose original could not be put back; then `retry` runs in the same folder. */
+async function afterFailedRestore(retry) {
+  await sandbox.setBin('npm', `${LOCK_PROJECT}; exit 1`);
+  const first = await run({ existing: true });
+  assert.equal(first.error.cleanup, 'restore-failed');
+  await fs.chmod(path.join(first.projectPath, 'locked'), 0o755); // e.g. the program that locked it was closed
+  await sandbox.setBin('npm', 'exit 0');
+  const events = [];
+  const again = (options) => generateProject({ projectName: 'app', ...VITE_EXPRESS }, {
+    projectPath: first.projectPath, overwrite: true, reporter: createReporter((e) => events.push(e)), ...options,
+  });
+  return retry({ first, again, events, backup: first.error.backupPath });
+}
+
+test('try again after a failed restore: the finished project stays, and the original is kept', { skip: asRoot }, () =>
+  afterFailedRestore(async ({ first, again, events, backup }) => {
+    await again();
+    restorePendingBackupsSync(); // what happens when the program exits
+    assert.ok(await first.exists('README.md'), 'the finished project');
+    assert.equal(await first.exists('old'), false);
+    assert.equal(await fs.readFile(path.join(backup, 'old', 'mine.txt'), 'utf8'), 'mine');
+    assert.deepEqual((await first.siblings()).sort(), ['app', path.basename(backup)]);
+    assert.equal(events.at(-1).type, 'warn');
+    assert.ok(events.at(-1).message.includes(backup));
+  }));
+
+test('try again that fails too puts back the original, not the leftovers', { skip: asRoot }, () =>
+  afterFailedRestore(async ({ first, again }) => {
+    await sandbox.setBin('npm', 'exit 1');
+    await assert.rejects(again(), (error) => error.cleanup === 'restored');
+    assert.equal(await fs.readFile(path.join(first.projectPath, 'old', 'mine.txt'), 'utf8'), 'mine');
+    assert.deepEqual(await first.siblings(), ['app']);
+  }));
+
+test('exiting in the middle of trying again puts back the original', { skip: asRoot }, () =>
+  afterFailedRestore(async ({ first, again }) => {
+    let atExit;
+    await again({ reporter: createReporter((e) => {
+      if (e.type !== 'step:start' || e.step !== 'backend') return;
+      restorePendingBackupsSync();
+      atExit = fs.readFileSync(path.join(first.projectPath, 'old', 'mine.txt'), 'utf8');
+    }) }).catch(() => {});
+    assert.equal(atExit, 'mine');
+  }));
+
+test('try again after the user moved the original back by hand backs it up again', { skip: asRoot }, () =>
+  afterFailedRestore(async ({ first, again, backup }) => {
+    await fs.remove(first.projectPath);
+    await fs.move(backup, first.projectPath);
+    await sandbox.setBin('npm', 'exit 1');
+    await assert.rejects(again(), (error) => error.cleanup === 'restored');
+    assert.equal(await fs.readFile(path.join(first.projectPath, 'old', 'mine.txt'), 'utf8'), 'mine');
+  }));
 
 test('a partial project that cannot be removed is reported', { skip: asRoot }, async () => {
   await sandbox.setBin('npm', `${LOCK_PROJECT}; exit 1`);
