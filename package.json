@@ -14,7 +14,8 @@
     "build": "node scripts/build.js",
     "dev": "npm run build --silent && node dist/cli.js",
     "start": "npm run dev --silent --",
-    "test": "node --test \"test/**/*.test.js\"",
+    "test": "node --import ./scripts/jsx.js --test \"test/**/*.test.{js,jsx}\"",
+    "ui:preview": "node --import ./scripts/jsx.js scripts/ui-preview.jsx",
     "prepack": "npm run build",
     "prepublishOnly": "npm test",
     "link": "npm run build && npm link"

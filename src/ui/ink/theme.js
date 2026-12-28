@@ -18,6 +18,9 @@ export const styles = {
 /** Ink border style name, and its colour. */
 export const border = { style: 'round', color: styles.muted.color };
 
+/** Spacing, in columns. labelWidth fits the longest label plus a gap. */
+export const layout = { indent: 1, labelWidth: 11 };
+
 /** Symbols. Each must be one column wide in every terminal, which rules out ⚠ ✔ ✖. */
 export const glyphs = {
   brand: '✻',
