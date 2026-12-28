@@ -14,7 +14,7 @@ import { TextInput } from '../src/ui/ink/components/TextInput.jsx';
 import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
 import { HintFooter } from '../src/ui/ink/components/HintFooter.jsx';
 import { spinner, styles } from '../src/ui/ink/theme.js';
-import { nameRemark, nightRemark } from '../src/ui/eggs.js';
+import { nameRemark, nightRemark, spinnerVerb } from '../src/ui/eggs.js';
 import { VERSION } from '../src/utils/meta.js';
 import { describeProjectNameError } from '../src/utils/projectName.js';
 import { getBackendChoices } from '../src/utils/stack.js';
@@ -103,7 +103,7 @@ function Running({ answers }) {
     <>
       {answers && <AnsweredLine label="Project" value={answers.project} />}
       {answers && <AnsweredLine label="Backend" value={answers.backend} />}
-      <Spinner verb={spinner.verbs[verb]} subject="the backend" startedAt={startedAt} />
+      <Spinner verb={(elapsed) => spinnerVerb(verb, elapsed)} subject="the backend" startedAt={startedAt} />
       <HintFooter hints={['v for the next spinner word', 'q to quit']} />
     </>
   );

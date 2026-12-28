@@ -42,7 +42,9 @@ export const spinner = {
   // Braille stays inside one cell; star shapes spill into the text in some fonts
   frames: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
   intervalMs: 80,
-  /** Shown as "Brewing the frontend…". One is picked per step. */
+  /** Long steps move on to the next word after this long. */
+  verbMs: 10_000,
+  /** Shown as "Brewing the frontend…". Each step starts at a random one. */
   verbs: [
     'Brewing',
     'Summoning',

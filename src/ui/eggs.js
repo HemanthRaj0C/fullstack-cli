@@ -3,7 +3,7 @@
  * They must never slow a run down, block a key or change the project, and only
  * the interactive UI uses them (not ui/plain.js).
  */
-import { text } from './ink/theme.js';
+import { spinner, text } from './ink/theme.js';
 
 /** @param {string} [name] @returns {string | null} something to say about a project name */
 export function nameRemark(name = '') {
@@ -20,4 +20,15 @@ export function nightRemark(now) {
 /** @param {Date} [now] @returns {boolean} December: snow around the welcome box */
 export function isSnowing(now) {
   return now?.getMonth() === 11;
+}
+
+/**
+ * The spinner word for a step, moving on during long ones.
+ * @param {number} first - index of the step's first word
+ * @param {number} elapsedMs - how long the step has been running
+ * @returns {string}
+ */
+export function spinnerVerb(first, elapsedMs) {
+  const { verbs, verbMs } = spinner;
+  return verbs[(first + Math.floor(elapsedMs / verbMs)) % verbs.length];
 }

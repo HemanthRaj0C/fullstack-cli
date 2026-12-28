@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Box, Text } from 'ink';
+import { spinnerVerb } from '../../eggs.js';
 import { glyphs, layout, spinner, styles, text } from '../theme.js';
 import { HintFooter } from './HintFooter.jsx';
 import { Spinner } from './Spinner.jsx';
 
 function RunningStep({ step, startedAt, task, output }) {
-  const [verb] = useState(() => spinner.verbs[Math.floor(Math.random() * spinner.verbs.length)]);
+  const [first] = useState(() => Math.floor(Math.random() * spinner.verbs.length));
   return (
     <>
-      <Spinner verb={verb} subject={text.subjects[step]} startedAt={startedAt} />
+      <Spinner verb={(elapsed) => spinnerVerb(first, elapsed)} subject={text.subjects[step]} startedAt={startedAt} />
       {task && (
         <Box marginLeft={layout.indent + 2}>
           <Box width={2} flexShrink={0}><Text {...styles.muted}>{glyphs.log}</Text></Box>

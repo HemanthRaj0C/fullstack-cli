@@ -6,8 +6,9 @@ import { render } from 'ink-testing-library';
 import { App, History } from '../src/ui/ink/App.jsx';
 import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
 import { Answers } from '../src/ui/ink/Wizard.jsx';
-import { isSnowing, nameRemark, nightRemark } from '../src/ui/eggs.js';
-import { text } from '../src/ui/ink/theme.js';
+import { isSnowing, nameRemark, nightRemark, spinnerVerb } from '../src/ui/eggs.js';
+import { Running } from '../src/ui/ink/components/Running.jsx';
+import { spinner, text } from '../src/ui/ink/theme.js';
 import { runPlain } from '../src/ui/plain.js';
 
 const strip = (value) => value.replace(/\x1B\[[0-9;]*m/g, '');
@@ -111,6 +112,30 @@ test('the coffee cup keeps its shape and fits every width', () => {
     for (const line of lines) assert.ok(stringWidth(line.trimEnd()) <= columns, line);
     assert.ok(lines.map((l) => l.trim()).join(' ').includes(text.eggs.coffee.line));
   }
+});
+
+// ── spinner words ──
+test('a word stays for 10 seconds, then the next one comes, and the list starts over', () => {
+  const { verbs } = spinner;
+  assert.equal(spinnerVerb(0, 0), verbs[0]);
+  assert.equal(spinnerVerb(0, 9_999), verbs[0]);
+  assert.equal(spinnerVerb(0, 10_000), verbs[1]);
+  assert.equal(spinnerVerb(verbs.length - 1, 10_000), verbs[0]);
+  assert.equal(spinnerVerb(3, 60 * 60_000), verbs[(3 + 360) % verbs.length]);
+});
+
+const running = (elapsed, stopping = false) => draw(<Running progress={{
+  lines: [], stopping, current: { step: 'frontend', startedAt: Date.now() - elapsed, task: null, output: [] },
+}} />).split('\n')[0].replace(/ \(.*/, '').slice(3);
+
+test('a long step moves on to the next word by itself', (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  assert.equal(running(0), `${spinner.verbs[0]} the frontend…`);
+  assert.equal(running(25_000), `${spinner.verbs[2]} the frontend…`);
+});
+
+test('"Stopping" stays "Stopping"', () => {
+  assert.match(running(25_000, true), /^Stopping /);
 });
 
 // ── CI and pipes ──

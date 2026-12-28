@@ -10,8 +10,11 @@ export function formatElapsed(ms) {
 }
 
 /**
- * The step that is running now: "✶ Brewing the frontend… (14s)".
- * @param {{verb: string, subject: string, startedAt?: number}} props - startedAt: Date.now() when the step began
+ * The step that is running now: "⠋ Brewing the frontend… (14s)".
+ * @param {object} props
+ * @param {string | ((elapsedMs: number) => string)} props.verb - a function when it changes over time
+ * @param {string} props.subject
+ * @param {number} [props.startedAt] - Date.now() when the step began
  */
 export function Spinner({ verb, subject, startedAt }) {
   const [mountedAt] = useState(() => Date.now());
@@ -21,7 +24,7 @@ export function Spinner({ verb, subject, startedAt }) {
   return (
     <Row glyph={spinner.frames[frame % spinner.frames.length]} glyphStyle={styles.accent}>
       <Text>
-        <Text {...styles.accent}>{verb} {subject}{glyphs.ellipsis}</Text>
+        <Text {...styles.accent}>{typeof verb === 'function' ? verb(elapsed) : verb} {subject}{glyphs.ellipsis}</Text>
         <Text {...styles.muted}> ({formatElapsed(elapsed)})</Text>
       </Text>
     </Row>
