@@ -165,3 +165,13 @@ test('the welcome box, printed once at the top, fits narrow windows', () => {
     }
   }
 });
+
+test('--overwrite only counts for a folder named exactly on the command line', async () => {
+  const asks = /The folder "shop" already exists/;
+  const changed = await run([], { given: { projectName: '../shop', overwrite: true }, existing: ['shop'] });
+  assert.match(changed.frame, asks);
+  const typed = await run(['shop', ENTER], { given: { overwrite: true }, existing: ['shop'] });
+  assert.match(typed.frame, asks);
+  const afterUnusable = await run(['shop', ENTER], { given: { projectName: '***', overwrite: true }, existing: ['shop'] });
+  assert.match(afterUnusable.frame, asks);
+});

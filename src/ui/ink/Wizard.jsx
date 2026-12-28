@@ -13,6 +13,7 @@ import { QUESTIONS, nextQuestion, previousQuestion } from '../questions.js';
 /** Clean up a name from the command line. If that fails, ask, and say why. */
 function start({ given, initial, folderExists }) {
   let { projectName } = given;
+  let overwrite = false; // --overwrite only counts for a folder named exactly on the command line
   let notice = null;
   let typed = initial.projectName ?? '';
   if (projectName) {
@@ -23,8 +24,9 @@ function start({ given, initial, folderExists }) {
       typed = prefillProjectName(projectName);
     }
     projectName = name.value;
+    overwrite = given.overwrite && name.ok && !name.wasSanitized;
   }
-  const known = { ...given, projectName: projectName || undefined };
+  const known = { ...given, projectName: projectName || undefined, overwrite };
   return { given: known, notice, ...nextQuestion(0, { ...initial, projectName: typed }, { given: known, folderExists }) };
 }
 

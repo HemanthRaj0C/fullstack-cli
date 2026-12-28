@@ -32,8 +32,13 @@ function getAnswers(given, folderExists) {
   const name = resolveProjectNameInput(given.projectName, { autoSanitize: true });
   if (!name.ok) throw new Error(text.nameRejected(name.original, name.reason));
 
-  const { index, answers } = nextQuestion(0, {}, { given: { ...given, projectName: name.value }, folderExists });
+  // Only replace a folder that was named exactly: "../api" becomes "api", another folder
+  const overwrite = given.overwrite && !name.wasSanitized;
+  const { index, answers } = nextQuestion(0, {}, { given: { ...given, projectName: name.value, overwrite }, folderExists });
   if (QUESTIONS[index]?.id === 'overwrite') {
+    if (name.wasSanitized) {
+      throw new Error(`${text.nameChanged(name.original, name.value)}.\n${text.overwrite.question(name.value)}. To replace it, give its exact name: ${name.value}`);
+    }
     throw new Error(`${text.overwrite.question(name.value)}. Add --overwrite to replace everything in it.`);
   }
   return { answers, notice: name.wasSanitized ? text.nameChanged(name.original, name.value) : null };

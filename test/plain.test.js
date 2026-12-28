@@ -53,6 +53,17 @@ test('the database is not missing when None is the only choice', async () => {
   assert.equal(result.answers.database, 'none');
 });
 
+test('--overwrite never replaces a folder whose name was not given exactly', async () => {
+  for (const projectName of ['../shop', '/shop', 'sh.op', './shop']) {
+    const run = await plain({ ...GIVEN, projectName, overwrite: true }, undefined, { existing: ['shop'] });
+    assert.equal(run.result.status, 'failed', projectName);
+    assert.match(run.err, /"shop".*already exists.*exact/s);
+    assert.doesNotMatch(run.err, /Add --overwrite/);
+  }
+  const free = await plain({ ...GIVEN, projectName: 'sh.op', overwrite: true }, undefined, { existing: [] });
+  assert.equal(free.result.status, 'created', 'nothing to replace');
+});
+
 test('an existing folder needs --overwrite', async () => {
   const refused = await plain(GIVEN, () => assert.fail('must not generate'), { existing: ['shop'] });
   assert.equal(refused.result.status, 'failed');
