@@ -1,0 +1,142 @@
+import fs from 'fs-extra';
+import { silentReporter } from './reporter.js';
+import { runPreflightChecks } from '../utils/preflight.js';
+import { displayName, hasSeparateBackend } from '../utils/meta.js';
+import { backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
+import { generateFrontend } from '../generators/frontend.js';
+import { generateBackend } from '../generators/backend.js';
+import { removeNestedGit, writeRootFiles, initGit } from '../generators/finalize.js';
+
+/** A failed run: what went wrong, where, and what state the disk was left in. */
+export class GenerationError extends Error {
+  /**
+   * @param {Error} cause - its message is kept as this error's message
+   * @param {object} details
+   * @param {'preflight'|'folder'|'frontend'|'backend'|'finalize'} details.step
+   * @param {'none'|'removed'|'cleanup-failed'|'restored'|'restore-failed'} details.cleanup
+   * @param {Error} [details.cleanupError] - why the cleanup or restore failed
+   * @param {string} [details.backupPath] - where the original folder is, if it could not be restored
+   */
+  constructor(cause, { step, cleanup, cleanupError, backupPath }) {
+    super(cause.message, { cause });
+    this.name = 'GenerationError';
+    this.step = step;
+    this.cleanup = cleanup;
+    this.cleanupError = cleanupError;
+    this.backupPath = backupPath;
+  }
+}
+
+/**
+ * Generate a whole project. Reports progress through `reporter`; never prints,
+ * prompts or exits. If anything fails, the original folder is put back (or the
+ * partial project removed) before the error is thrown.
+ *
+ * @param {{projectName: string, frontend: string, language: string, backend: string, database: string}} answers - already normalized
+ * @param {object} options
+ * @param {string} options.projectPath
+ * @param {boolean} [options.overwrite] - the user agreed to replace an existing folder
+ * @param {ReturnType<typeof import('./reporter.js').createReporter>} [options.reporter]
+ * @throws {GenerationError}
+ */
+export async function generateProject(answers, { projectPath, overwrite = false, reporter = silentReporter }) {
+  let step;
+  let backupPath = null;
+  let folderCreated = false;
+
+  const start = (name, message) => {
+    step = name;
+    reporter.stepStart(name, message);
+  };
+
+  try {
+    start('preflight');
+    await runPreflightChecks(answers);
+    reporter.stepDone('preflight', 'required tools detected');
+
+    start('folder');
+    if (await fs.pathExists(projectPath)) {
+      if (!overwrite) {
+        throw new Error(`Directory '${answers.projectName}' already exists! Please choose a different name.`);
+      }
+      backupPath = await backupExisting(projectPath);
+    }
+    await fs.ensureDir(projectPath);
+    folderCreated = true;
+    reporter.stepDone('folder', answers.projectName);
+
+    const frontend = `${displayName(answers.frontend)} (${displayName(answers.language)})`;
+    start('frontend', frontend);
+    reporter.log(`Setting up ${answers.frontend} (${displayName(answers.language)})`);
+    await generateFrontend(answers, projectPath, reporter);
+    reporter.stepDone('frontend', `${frontend} ready`);
+
+    if (hasSeparateBackend(answers.backend)) {
+      const backend = displayName(answers.backend);
+      start('backend', backend);
+      reporter.log(`Setting up ${answers.backend}`);
+      await generateBackend(answers, projectPath, reporter);
+      reporter.stepDone('backend', `${backend} ready`);
+    } else {
+      reporter.stepDone('backend', 'integrated with Next.js');
+    }
+
+    start('finalize');
+    await finalize(answers, projectPath, reporter);
+    reporter.stepDone('finalize');
+  } catch (error) {
+    reporter.stepFail(step, error.message);
+    const outcome = await undo({ projectPath, backupPath, folderCreated });
+    throw new GenerationError(error, { step, ...outcome });
+  }
+
+  // Outside the try on purpose: the project is finished, so a problem deleting
+  // the old copy must never reach the code above that removes the project.
+  if (backupPath) {
+    const discarded = await discardBackup(backupPath);
+    if (!discarded.ok) reporter.warn(discarded.message);
+  }
+}
+
+async function finalize(answers, projectPath, reporter) {
+  const cleanup = reporter.task('Cleaning up...');
+  try {
+    await removeNestedGit(projectPath);
+    cleanup.done('Project cleaned up');
+  } catch (error) {
+    cleanup.warn(`Cleanup warning: ${error.message}`);
+  }
+
+  await writeRootFiles(answers, projectPath);
+
+  const git = reporter.task('Initializing git repository...');
+  const result = await initGit(projectPath);
+  if (result.status === 'committed') {
+    git.done(result.message);
+  } else {
+    git.warn(result.message);
+  }
+}
+
+/** Put the disk back the way it was. Never throws: reports what happened. */
+async function undo({ projectPath, backupPath, folderCreated }) {
+  if (backupPath) {
+    try {
+      await restoreBackup(projectPath, backupPath);
+      return { cleanup: 'restored' };
+    } catch (cleanupError) {
+      return { cleanup: 'restore-failed', cleanupError, backupPath };
+    }
+  }
+
+  if (folderCreated) {
+    try {
+      await fs.remove(projectPath);
+      return { cleanup: 'removed' };
+    } catch (cleanupError) {
+      return { cleanup: 'cleanup-failed', cleanupError };
+    }
+  }
+
+  return { cleanup: 'none' };
+}

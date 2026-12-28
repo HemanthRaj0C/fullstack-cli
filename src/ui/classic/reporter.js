@@ -8,12 +8,21 @@ const LOG_ICONS = {
   info: chalk.dim('›'),
 };
 
+// header: printed when the step starts. result: printed when it is done.
+// Steps not listed here (finalize) only show their tasks.
+const STEPS = {
+  preflight: { header: 'Preflight Checks', result: 'Preflight' },
+  folder: { result: 'Project Directory' },
+  frontend: { header: 'Frontend Setup', result: 'Frontend Setup' },
+  backend: { header: 'Backend Setup', result: 'Backend Setup' },
+};
+
 const QUIET_MS = 4000;
 const MAX_OUTPUT_LENGTH = 96;
 
 /**
- * Shows engine events as classic terminal output: one spinner per task, one
- * line per log or warning.
+ * Shows engine events as classic terminal output: a header and
+ * result line per step, one spinner per task, one line per log or warning.
  * @param {{stream?: NodeJS.WritableStream, createSpinner?: typeof ora}} [options] - where and how spinners draw
  */
 export function createClassicReporter({ stream = process.stderr, createSpinner = ora } = {}) {
@@ -49,8 +58,14 @@ export function createClassicReporter({ stream = process.stderr, createSpinner =
     tasks.delete(taskId);
   };
 
-  return createReporter(({ type, message, level, taskId, slow }) => {
+  return createReporter(({ type, step, message, level, taskId, slow }) => {
     switch (type) {
+      case 'step:start':
+        if (STEPS[step]?.header) printHeader(STEPS[step].header, message);
+        break;
+      case 'step:done':
+        if (STEPS[step]) printResult(STEPS[step].result, message);
+        break;
       case 'log':
         console.log(`  ${LOG_ICONS[level] ?? LOG_ICONS.info} ${chalk.dim(message)}`);
         break;
@@ -77,6 +92,16 @@ export function createClassicReporter({ stream = process.stderr, createSpinner =
         break;
     }
   });
+}
+
+function printHeader(title, detail) {
+  const text = detail ? `${title} ${chalk.dim(`· ${detail}`)}` : title;
+  console.log(`\n  ${chalk.gray('▸')} ${chalk.white.bold(text)}`);
+  console.log(chalk.dim(`  ${'─'.repeat(text.length + 2)}`));
+}
+
+function printResult(label, detail) {
+  console.log(`  ${chalk.red('✔')} ${chalk.bold(label)}${detail ? ` ${chalk.dim('·')} ${chalk.dim(detail)}` : ''}`);
 }
 
 /** Tool output worth showing next to the spinner. */

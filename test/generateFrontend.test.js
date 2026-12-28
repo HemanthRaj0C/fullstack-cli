@@ -1,34 +1,23 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'fs-extra';
 import { generateFrontend } from '../src/generators/frontend.js';
 import { createRecordingReporter } from '../src/engine/reporter.js';
+import { createSandbox } from './helpers.js';
 
-// No network: fake `npx` and `npm` come first on PATH.
-const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const makeVite = `mkdir -p frontend/src && cp "${fixtures}/vite-react/App.jsx" frontend/src/ && echo '{}' > frontend/package.json`;
-const savedPath = process.env.PATH;
-let root;
-
-async function setBin(name, script) {
-  await fs.outputFile(path.join(root, 'bin', name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-}
-
+let sandbox;
+let makeVite;
 before(async () => {
-  root = await fs.mkdtemp(path.join(os.tmpdir(), 'fscli-frontend-'));
-  process.env.PATH = `${path.join(root, 'bin')}${path.delimiter}${savedPath}`;
+  sandbox = await createSandbox();
+  makeVite = sandbox.viteScaffold;
 });
-
-after(async () => {
-  process.env.PATH = savedPath;
-  await fs.remove(root);
-});
+after(() => sandbox.restore());
+const setBin = (name, script) => sandbox.setBin(name, script);
 
 async function run(answers = { frontend: 'react-vite', language: 'js', backend: 'express' }) {
-  const projectPath = await fs.mkdtemp(path.join(root, 'project-'));
+  const projectPath = await fs.mkdtemp(path.join(sandbox.root, 'project-'));
   const { reporter, events } = createRecordingReporter();
   let error = null;
   try {
@@ -92,7 +81,7 @@ test('a failed install fails its task and the run', async () => {
 });
 
 test('the engine and generators know nothing about the UI', async () => {
-  const src = path.join(path.dirname(fixtures), '..', 'src');
+  const src = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
   for (const dir of ['engine', 'generators']) {
     for (const file of await fs.readdir(path.join(src, dir))) {
       const code = await fs.readFile(path.join(src, dir, file), 'utf8');

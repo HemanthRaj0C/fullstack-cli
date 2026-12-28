@@ -1,0 +1,137 @@
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'fs-extra';
+import { generateProject } from '../src/engine/generateProject.js';
+import { createRecordingReporter } from '../src/engine/reporter.js';
+import { createSandbox } from './helpers.js';
+
+const asRoot = process.getuid?.() === 0 && 'root ignores permissions';
+const VITE_EXPRESS = { frontend: 'react-vite', language: 'js', backend: 'express', database: 'none' };
+// Fake npm runs inside frontend/ or backend/, so ../ is the project folder
+const IN_BACKEND = 'case "$PWD" in */backend)';
+const LOCK_PROJECT = 'mkdir ../locked && touch ../locked/x && chmod 555 ../locked';
+
+let sandbox;
+before(async () => { sandbox = await createSandbox(); });
+after(() => sandbox.restore());
+beforeEach(async () => {
+  await sandbox.setBin('npx', sandbox.viteScaffold);
+  await sandbox.setBin('npm', 'exit 0');
+});
+
+async function run({ answers = VITE_EXPRESS, existing = false, overwrite = existing } = {}) {
+  const cwd = await fs.mkdtemp(path.join(sandbox.root, 'run-'));
+  const projectPath = path.join(cwd, 'app');
+  if (existing) await fs.outputFile(path.join(projectPath, 'old', 'mine.txt'), 'mine');
+  if (typeof existing === 'function') await existing(projectPath);
+
+  const { reporter, events } = createRecordingReporter();
+  let error = null;
+  try {
+    await generateProject({ projectName: 'app', ...answers }, { projectPath, overwrite, reporter });
+  } catch (err) {
+    error = err;
+  }
+  return {
+    cwd, projectPath, error, events,
+    steps: events.filter((e) => e.type.startsWith('step:')).map((e) => `${e.type.slice(5)} ${e.step}`),
+    exists: (...parts) => fs.pathExists(path.join(projectPath, ...parts)),
+    siblings: () => fs.readdir(cwd),
+  };
+}
+
+test('a successful run reports every step in order and leaves a committed project', async () => {
+  const r = await run();
+  assert.equal(r.error, null);
+  assert.deepEqual(r.steps, [
+    'start preflight', 'done preflight',
+    'start folder', 'done folder',
+    'start frontend', 'done frontend',
+    'start backend', 'done backend',
+    'start finalize', 'done finalize',
+  ]);
+  for (const file of ['frontend/package.json', 'backend/.env', 'README.md', '.gitignore', '.git/refs/heads']) {
+    assert.ok(await r.exists(file), file);
+  }
+  assert.ok(r.events.some((e) => e.type === 'task:done' && e.message === 'Git repository initialized'));
+});
+
+test('an integrated Next.js backend has nothing to start, only a done event', async () => {
+  await sandbox.setBin('npx', "mkdir -p frontend/app && echo '{}' > frontend/package.json && echo 'export default function P() { return (<main></main>) }' > frontend/app/page.js");
+  const r = await run({ answers: { frontend: 'nextjs', language: 'js', backend: 'nextjs-api', database: 'none' } });
+  assert.equal(r.error, null);
+  assert.deepEqual(r.steps.filter((s) => s.endsWith('backend')), ['done backend']);
+  assert.equal(await r.exists('backend'), false);
+  assert.ok(await r.exists('frontend/app/api/health/route.js'));
+});
+
+test('overwrite: the old folder is replaced and its copy deleted', async () => {
+  const r = await run({ existing: true });
+  assert.equal(r.error, null);
+  assert.equal(await r.exists('old'), false);
+  assert.deepEqual(await r.siblings(), ['app']);
+});
+
+test('an existing folder is refused, untouched, unless overwrite was confirmed', async () => {
+  const r = await run({ existing: true, overwrite: false });
+  assert.match(r.error.message, /already exists/);
+  assert.equal(r.error.step, 'folder');
+  assert.equal(r.error.cleanup, 'none');
+  assert.ok(await r.exists('old/mine.txt'));
+  assert.deepEqual(await r.siblings(), ['app']);
+});
+
+test('a preflight failure changes nothing on disk', async () => {
+  await fs.outputFile(path.join(sandbox.root, 'bin', 'npx'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const r = await run({ existing: true });
+  assert.equal(r.error.message, 'Missing required tools: npx.');
+  assert.equal(r.error.step, 'preflight');
+  assert.equal(r.error.cleanup, 'none');
+  assert.ok(await r.exists('old/mine.txt'));
+});
+
+const failures = [
+  { step: 'frontend', npx: 'exit 1', message: /^Vite setup failed/ },
+  { step: 'backend', npm: `${IN_BACKEND} exit 1;; esac`, message: /^Failed to setup backend/ },
+  { step: 'finalize', npm: 'mkdir -p ../README.md', message: /EISDIR/ },
+];
+for (const { step, npx, npm, message } of failures) {
+  for (const existing of [false, true]) {
+    test(`${step} failure ${existing ? 'restores the original folder' : 'removes the partial project'}`, async () => {
+      if (npx) await sandbox.setBin('npx', npx);
+      if (npm) await sandbox.setBin('npm', npm);
+      const r = await run({ existing });
+      assert.match(r.error.message, message);
+      assert.equal(r.error.step, step);
+      assert.equal(r.error.cleanup, existing ? 'restored' : 'removed');
+      assert.equal(r.steps.at(-1), `fail ${step}`);
+      assert.deepEqual(await r.siblings(), existing ? ['app'] : []);
+      if (existing) assert.deepEqual(await fs.readdir(r.projectPath), ['old']);
+    });
+  }
+}
+
+test('a failed restore keeps the original safe and says where it is', { skip: asRoot }, async () => {
+  await sandbox.setBin('npm', `${LOCK_PROJECT}; exit 1`);
+  const r = await run({ existing: true });
+  assert.equal(r.error.cleanup, 'restore-failed');
+  assert.match(r.error.message, /Failed to install frontend dependencies/, 'the real cause stays the message');
+  assert.ok(r.error.cleanupError instanceof Error);
+  assert.equal(await fs.readFile(path.join(r.error.backupPath, 'old', 'mine.txt'), 'utf8'), 'mine');
+});
+
+test('a partial project that cannot be removed is reported', { skip: asRoot }, async () => {
+  await sandbox.setBin('npm', `${LOCK_PROJECT}; exit 1`);
+  const r = await run();
+  assert.equal(r.error.cleanup, 'cleanup-failed');
+  assert.ok(r.error.cleanupError instanceof Error);
+});
+
+test('if the old copy cannot be deleted, the finished project is kept with a warning', { skip: asRoot }, async () => {
+  const r = await run({ existing: (dir) => fs.chmod(path.join(dir, 'old'), 0o555), overwrite: true });
+  assert.equal(r.error, null);
+  assert.ok(await r.exists('README.md'));
+  assert.match(r.events.at(-1).message, /Could not delete the old copy/);
+  assert.equal(r.events.at(-1).type, 'warn');
+});

@@ -1,13 +1,9 @@
 import inquirer from 'inquirer';
 import chalk from 'chalk';
-import ora from 'ora';
-import gradient from 'gradient-string';
 import boxen from 'boxen';
 import path from 'path';
 import fs from 'fs-extra';
-import { generateFrontend } from '../generators/frontend.js';
-import { generateBackend } from '../generators/backend.js';
-import { removeNestedGit, writeRootFiles, initGit } from '../generators/finalize.js';
+import { generateProject } from '../engine/generateProject.js';
 import { showSuccessMessage } from '../utils/messages.js';
 import {
   PROJECT_NAME_ALLOWED_TEXT,
@@ -23,10 +19,8 @@ import {
   getDatabaseChoices,
   normalizeStackSelection
 } from '../utils/stack.js';
-import { runPreflightChecks } from '../utils/preflight.js';
 import { displayName } from '../utils/meta.js';
 import { createClassicReporter } from '../ui/classic/reporter.js';
-import { backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
 
 // ─── Theme constants ─────────────────────────────────────────
 const ICONS = {
@@ -39,35 +33,8 @@ const ICONS = {
   dot:     '·',
 };
 
-const btopGradient = gradient(['#ff3333', '#cc0000']);
-
-// Styled section header
-function sectionHeader(title) {
-  console.log(`\n  ${chalk.gray('▸')} ${chalk.white.bold(title)}`);
-  console.log(chalk.dim(`  ${'─'.repeat(title.length + 2)}`));
-}
-
-// Create a sub-step spinner
-function createSpinner(text) {
-  return ora({
-    text: chalk.dim(text),
-    color: 'red',
-    spinner: 'dots',
-    indent: 2,
-  });
-}
-
-// Step result (after spinner succeeds)
-function stepResult(label, detail = '') {
-  const detailStr = detail ? ` ${chalk.dim(ICONS.dot)} ${chalk.dim(detail)}` : '';
-  console.log(`  ${chalk.red(ICONS.done)} ${chalk.bold(label)}${detailStr}`);
-}
-
 export async function createProject(projectName, options = {}) {
-  let projectPath;
-  let projectCreated = false;
   let overwriteConfirmed = false;
-  let backupPath = null;
 
   try {
     // ─── Step 1: Gather info ───────────────────────────────
@@ -121,7 +88,7 @@ export async function createProject(projectName, options = {}) {
     providedProjectName = projectNameResolution.value;
     
     // Directory check IMMEDIATELY after knowing project name
-    projectPath = path.join(process.cwd(), providedProjectName);
+    const projectPath = path.join(process.cwd(), providedProjectName);
     
     if (await fs.pathExists(projectPath)) {
 
@@ -146,8 +113,8 @@ export async function createProject(projectName, options = {}) {
         abortError.code = 'ABORTED';
         throw abortError;
       }
-      // Nothing is deleted yet: the folder is moved aside after preflight,
-      // and only removed once generation succeeds.
+      // Nothing is deleted yet: generateProject moves the folder aside and
+      // only removes it once generation succeeds.
       overwriteConfirmed = true;
     }
     
@@ -251,74 +218,19 @@ export async function createProject(projectName, options = {}) {
       })
     );
 
-    // ─── Step 2: Preflight ─────────────────────────────────
-    sectionHeader('Preflight Checks');
-    await runPreflightChecks(answers);
-    stepResult('Preflight', 'required tools detected');
+    // ─── Step 2: Generate ──────────────────────────────────
+    await generateProject(answers, {
+      projectPath,
+      overwrite: overwriteConfirmed,
+      reporter: createClassicReporter(),
+    });
 
-    // Move the existing folder aside (restored automatically on failure or Ctrl+C)
-    if (overwriteConfirmed) {
-      backupPath = await backupExisting(projectPath);
-    }
-
-    // Create project directory
-    await fs.ensureDir(projectPath);
-    projectCreated = true;
-    stepResult('Project Directory', answers.projectName);
-
-    const reporter = createClassicReporter();
-
-    // ─── Step 3: Frontend ──────────────────────────────────
-    sectionHeader(`Frontend Setup ${chalk.dim('· ' + dn(answers.frontend) + ' (' + dn(answers.language) + ')')}`);
-    console.log(`  ${chalk.dim('›')} ${chalk.dim('Setting up')} ${chalk.white(answers.frontend)} ${chalk.dim(`(${dn(answers.language)})`)}`);
-    reporter.stepStart('frontend');
-    await generateFrontend(answers, projectPath, reporter);
-    reporter.stepDone('frontend');
-    stepResult('Frontend Setup', `${dn(answers.frontend)} (${dn(answers.language)}) ready`);
-
-    // ─── Step 4: Backend ───────────────────────────────────
-    if (answers.backend !== 'nextjs-api') {
-      sectionHeader(`Backend Setup ${chalk.dim('· ' + dn(answers.backend))}`);
-      console.log(`  ${chalk.dim('›')} ${chalk.dim('Setting up')} ${chalk.white(answers.backend)}`);
-      reporter.stepStart('backend');
-      await generateBackend(answers, projectPath, reporter);
-      reporter.stepDone('backend');
-      stepResult('Backend Setup', `${dn(answers.backend)} ready`);
-    } else {
-      stepResult('Backend Setup', 'integrated with Next.js');
-    }
-
-    // ─── Step 5: Cleanup ───────────────────────────────────
-    await cleanupProject(projectPath);
-
-    // ─── Step 6: Root files ────────────────────────────────
-    await writeRootFiles(answers, projectPath);
-
-    // ─── Step 7: Git ───────────────────────────────────────
-    await initializeGit(projectPath);
-
-    // Generation succeeded: the old folder is no longer needed
-    // Clear backupPath first so a failed delete can never reach the failure
-    // path (which would remove the finished project).
-    if (backupPath) {
-      const oldCopy = backupPath;
-      backupPath = null;
-      const discarded = await discardBackup(oldCopy);
-      if (!discarded.ok) {
-        console.log(`  ${chalk.red('⚠')} ${chalk.dim(discarded.message)}`);
-      }
-    }
-
-    // ─── Step 8: Success ───────────────────────────────────
+    // ─── Step 3: Success ───────────────────────────────────
     console.log(); // Empty line before success message
     showSuccessMessage(answers);
 
   } catch (error) {
-    if (backupPath) {
-      await restoreOriginalProject(projectPath, backupPath);
-    } else if (projectCreated && projectPath) {
-      await cleanupFailedProject(projectPath);
-    }
+    printCleanup(error);
 
     // Inquirer throws ExitPromptError on Ctrl+C; map it to interrupt semantics.
     if (error?.name === 'ExitPromptError') {
@@ -344,44 +256,13 @@ export async function createProject(projectName, options = {}) {
   }
 }
 
-async function restoreOriginalProject(projectPath, backupPath) {
-  try {
-    await restoreBackup(projectPath, backupPath);
-    console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim('Restored your original folder.')}`);
-  } catch (error) {
-    console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim(`Could not restore your original folder: ${error.message}. It is saved at ${backupPath}`)}`);
-  }
-}
-
-async function cleanupFailedProject(projectPath) {
-  try {
-    await fs.remove(projectPath);
-    console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim('Removed partially generated project directory after failure.')}`);
-  } catch (error) {
-    console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim(`Could not clean partial project: ${error.message}`)}`);
-  }
-}
-
-async function cleanupProject(projectPath) {
-  const spinner = createSpinner('Cleaning up...');
-  spinner.start();
-
-  try {
-    await removeNestedGit(projectPath);
-    spinner.succeed(chalk.dim('Project cleaned up'));
-  } catch (error) {
-    spinner.warn(chalk.red('Cleanup warning: ' + error.message));
-  }
-}
-
-async function initializeGit(projectPath) {
-  const spinner = createSpinner('Initializing git repository...');
-  spinner.start();
-
-  const result = await initGit(projectPath);
-  if (result.status === 'committed') {
-    spinner.succeed(chalk.dim(result.message));
-  } else {
-    spinner.warn(chalk.red(result.message));
-  }
+/** After a failed generation, say what happened to the project folder. */
+function printCleanup({ cleanup, cleanupError, backupPath }) {
+  const message = {
+    restored: 'Restored your original folder.',
+    'restore-failed': `Could not restore your original folder: ${cleanupError?.message}. It is saved at ${backupPath}`,
+    removed: 'Removed partially generated project directory after failure.',
+    'cleanup-failed': `Could not clean partial project: ${cleanupError?.message}`,
+  }[cleanup];
+  if (message) console.log(`  ${chalk.red(ICONS.warn)} ${chalk.dim(message)}`);
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'fs-extra';
 import { transform } from 'esbuild';
+import { execa } from 'execa';
 
 const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -41,4 +42,55 @@ export async function captureConsole(fn) {
     console.log = original;
   }
   return lines;
+}
+
+/**
+ * A temp folder where generation runs without network: fake npm/npx come first
+ * on PATH, and git swaps the GitHub template URLs for a small local repo.
+ * Call restore() when done.
+ */
+export async function createSandbox() {
+  const savedEnv = { ...process.env };
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fscli-sandbox-'));
+  const template = path.join(root, 'template');
+  await fs.outputFile(path.join(template, '.env.example'), 'PORT=5000\n');
+  await fs.outputFile(path.join(template, 'package.json'), '{}\n');
+
+  const gitConfig = {
+    'user.name': 'Test',
+    'user.email': 'test@example.com',
+    'commit.gpgsign': 'false',
+  };
+  Object.assign(process.env, { PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}` });
+  const entries = [
+    ...Object.entries(gitConfig),
+    ...['express', 'fastify', 'fastapi'].map((name) => [
+      `url.file://${template}.insteadOf`, `https://github.com/HemanthRaj0C/${name}-template`,
+    ]),
+  ];
+  process.env.GIT_CONFIG_COUNT = String(entries.length);
+  entries.forEach(([key, value], i) => {
+    process.env[`GIT_CONFIG_KEY_${i}`] = key;
+    process.env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
+
+  await execa('git', ['init', '-b', 'main'], { cwd: template });
+  await execa('git', ['add', '.'], { cwd: template });
+  await execa('git', ['commit', '-m', 'template'], { cwd: template });
+
+  return {
+    root,
+    /** Shell commands that make npx "scaffold" a Vite app in ./frontend. */
+    viteScaffold: `mkdir -p frontend/src && cp "${FIXTURES_DIR}/vite-react/App.jsx" frontend/src/ && echo '{}' > frontend/package.json`,
+    /** Install a fake command. `--version` always works, so preflight passes. */
+    async setBin(name, script) {
+      await fs.outputFile(path.join(root, 'bin', name), `#!/bin/sh\n[ "$1" = --version ] && exit 0\n${script}\n`, { mode: 0o755 });
+    },
+    async restore() {
+      for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+      Object.assign(process.env, savedEnv);
+      await execa('chmod', ['-R', 'u+w', root]);
+      await fs.remove(root);
+    },
+  };
 }

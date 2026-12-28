@@ -1,49 +1,18 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
-import { execa } from 'execa';
 import { generateBackend } from '../src/generators/backend.js';
 import { createRecordingReporter } from '../src/engine/reporter.js';
+import { createSandbox } from './helpers.js';
 
-// No network: git is told to swap the GitHub template URLs for a local repo,
-// and a fake `npm` comes first on PATH.
-const savedEnv = { ...process.env };
-let root;
-
-async function setNpm(script) {
-  await fs.outputFile(path.join(root, 'bin', 'npm'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-}
-
-before(async () => {
-  root = await fs.mkdtemp(path.join(os.tmpdir(), 'fscli-backend-'));
-  const template = path.join(root, 'template');
-  await fs.outputFile(path.join(template, '.env.example'), 'PORT=5000\n');
-  await fs.outputFile(path.join(template, 'package.json'), '{}\n');
-  const git = (...args) => execa('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: template });
-  await git('init', '-b', 'main');
-  await git('add', '.');
-  await git('commit', '-m', 'template');
-
-  Object.assign(process.env, {
-    PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`,
-    GIT_CONFIG_COUNT: '2',
-    GIT_CONFIG_KEY_0: `url.file://${template}.insteadOf`,
-    GIT_CONFIG_VALUE_0: 'https://github.com/HemanthRaj0C/express-template',
-    GIT_CONFIG_KEY_1: `url.file://${template}.insteadOf`,
-    GIT_CONFIG_VALUE_1: 'https://github.com/HemanthRaj0C/fastapi-template',
-  });
-});
-
-after(async () => {
-  for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
-  Object.assign(process.env, savedEnv);
-  await fs.remove(root);
-});
+let sandbox;
+before(async () => { sandbox = await createSandbox(); });
+after(() => sandbox.restore());
+const setNpm = (script) => sandbox.setBin('npm', script);
 
 async function run(answers, options) {
-  const projectPath = await fs.mkdtemp(path.join(root, 'project-'));
+  const projectPath = await fs.mkdtemp(path.join(sandbox.root, 'project-'));
   const { reporter, events } = createRecordingReporter();
   reporter.stepStart('backend');
   let error = null;

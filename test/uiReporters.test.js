@@ -104,3 +104,22 @@ test('classic: output updates the spinner, and a quiet slow task shows elapsed t
   assert.equal(texts[1].length, 96);
   assert.equal(texts[2], 'Scaffolding Vite... (8s elapsed)');
 });
+
+test('classic: steps print a header and a result line; finalize only shows its tasks', async () => {
+  const lines = await captureConsole(async () => {
+    const reporter = createClassicReporter();
+    reporter.stepStart('frontend', 'SvelteKit (TypeScript)');
+    reporter.stepDone('frontend', 'SvelteKit (TypeScript) ready');
+    reporter.stepStart('folder');
+    reporter.stepDone('folder', 'my-app');
+    reporter.stepDone('backend', 'integrated with Next.js');
+    reporter.stepStart('finalize');
+    reporter.stepDone('finalize');
+  });
+  assert.deepEqual(lines.map(strip).filter((l) => !/─/.test(l)), [
+    '\n  ▸ Frontend Setup · SvelteKit (TypeScript)',
+    '  ✔ Frontend Setup · SvelteKit (TypeScript) ready',
+    '  ✔ Project Directory · my-app',
+    '  ✔ Backend Setup · integrated with Next.js',
+  ]);
+});
