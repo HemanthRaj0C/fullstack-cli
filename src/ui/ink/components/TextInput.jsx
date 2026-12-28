@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { Text, useInput, usePaste } from 'ink';
+import { konamiDetector } from '../../eggs.js';
 import { cursor, glyphs, styles, text } from '../theme.js';
+import { useRainbow } from './Accent.jsx';
 import { Question } from './Question.jsx';
 import { Row } from './Row.jsx';
 import { Words } from './Words.jsx';
@@ -22,6 +24,8 @@ export function TextInput({ label, initialValue = '', placeholder = '', validate
   // Several keys can arrive before the next render, so the latest state is kept here too
   const latest = useRef(state);
   const answered = useRef(false);
+  const rainbow = useRainbow();
+  const [isKonami] = useState(konamiDetector);
 
   const update = (changes) => {
     latest.current = { ...latest.current, ...changes };
@@ -48,6 +52,7 @@ export function TextInput({ label, initialValue = '', placeholder = '', validate
 
   useInput((input, key) => {
     if (answered.current) return;
+    const konami = isKonami(input, key);
     const { value, at } = latest.current;
 
     if (key.return) submit();
@@ -67,6 +72,12 @@ export function TextInput({ label, initialValue = '', placeholder = '', validate
       if (input === 'u') edit('', 0);
     } else if (!key.meta && !key.tab) {
       insert(input);
+      if (konami) {
+        rainbow.start();
+        // The "ba" that ended the code is not part of the name
+        const typed = latest.current;
+        edit(typed.value.slice(0, typed.at - 2) + typed.value.slice(typed.at), typed.at - 2);
+      }
       // Fast typing can arrive in one piece with the enter that ended it
       if (input.endsWith('\r')) submit();
     }
@@ -74,7 +85,9 @@ export function TextInput({ label, initialValue = '', placeholder = '', validate
 
   // Only the first line, and never submit: that stays the user's decision
   usePaste((pasted) => {
-    if (!answered.current) insert(pasted.trim().split(/[\r\n]/)[0]);
+    if (answered.current) return;
+    isKonami('', {}); // a paste is not part of the code
+    insert(pasted.trim().split(/[\r\n]/)[0]);
   });
 
   const { value, at, error } = state;

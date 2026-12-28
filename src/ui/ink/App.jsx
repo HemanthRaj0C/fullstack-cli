@@ -6,6 +6,7 @@ import { VERSION } from '../../utils/meta.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
 import { isSnowing, nightRemark } from '../eggs.js';
 import { initialProgress, updateProgress } from '../progress.js';
+import { RainbowProvider } from './components/Accent.jsx';
 import { Failure } from './components/Failure.jsx';
 import { Finish } from './components/Finish.jsx';
 import { Running } from './components/Running.jsx';
@@ -140,7 +141,7 @@ export function App({ given, folderExists, generate, stopChildren, onResult, onR
   ];
 
   return (
-    <>
+    <RainbowProvider>
       <History items={items} />
       {!ending && asking && (
         <Wizard key={asking.id} given={asking.given} initial={asking.initial} folderExists={folderExists} onDone={run} />
@@ -158,6 +159,6 @@ export function App({ given, folderExists, generate, stopChildren, onResult, onR
           onSelect={(action) => action()}
         />
       )}
-    </>
+    </RainbowProvider>
   );
 }

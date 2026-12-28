@@ -1,12 +1,13 @@
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 import { layout } from '../theme.js';
+import { Accent } from './Accent.jsx';
 
-/** A symbol, then content. Long content wraps under itself, not under the symbol. */
-export function Row({ glyph, glyphStyle, children }) {
+/** A symbol, then content. Long content wraps under itself, not under the symbol. glyphOffset: see Accent. */
+export function Row({ glyph, glyphStyle, glyphOffset, children }) {
   return (
     <Box marginLeft={layout.indent}>
       <Box width={2} flexShrink={0}>
-        <Text {...glyphStyle}>{glyph}</Text>
+        <Accent {...glyphStyle} offset={glyphOffset}>{glyph}</Accent>
       </Box>
       <Box flexShrink={1}>{children}</Box>
     </Box>

@@ -6,7 +6,7 @@ import { Words } from './Words.jsx';
 /** A question that has been answered: "● Frontend  Next.js". remark: a line under it. */
 export function AnsweredLine({ label, value, remark }) {
   return (
-    <Row glyph={glyphs.answered} glyphStyle={styles.accent}>
+    <Row glyph={glyphs.answered} glyphStyle={styles.accent} glyphOffset={label.charCodeAt(0)}>
       <Box width={layout.labelWidth} flexShrink={0}>
         <Text {...styles.muted}>{label}</Text>
       </Box>

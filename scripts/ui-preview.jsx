@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Box, Static, Text, useApp, useInput } from 'ink';
 import { renderUI } from '../src/ui/ink/render.jsx';
+import { RainbowProvider } from '../src/ui/ink/components/Accent.jsx';
 import { Welcome } from '../src/ui/ink/components/Welcome.jsx';
 import { AnsweredLine } from '../src/ui/ink/components/AnsweredLine.jsx';
 import { StepLine } from '../src/ui/ink/components/StepLine.jsx';
@@ -56,6 +57,9 @@ const FINISHED = [
     <Box marginTop={1}><Welcome version={VERSION} snow /></Box>
     <Coffee />
     <Finish count={10} answers={{ projectName: 'my-app', frontend: 'nextjs', language: 'ts', backend: 'nextjs-api', database: 'none' }} />
+    <RainbowProvider initial>
+      <Spinner verb="Brewing" subject="a rainbow (Konami code: ↑↑↓↓←→←→ba, at any question)" />
+    </RainbowProvider>
   </Section>,
 ];
 
@@ -114,7 +118,7 @@ function Running({ answers }) {
 function Preview({ width }) {
   const [answers, setAnswers] = useState(null);
   return (
-    <>
+    <RainbowProvider>
       <Static items={FINISHED}>
         {(section, i) => <Box key={i} width={width}>{section}</Box>}
       </Static>
@@ -123,7 +127,7 @@ function Preview({ width }) {
           {canType && !answers ? <Questions onDone={setAnswers} /> : <Running answers={answers} />}
         </Section>
       </Box>
-    </>
+    </RainbowProvider>
   );
 }
 

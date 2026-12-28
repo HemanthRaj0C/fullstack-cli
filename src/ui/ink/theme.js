@@ -15,6 +15,9 @@ export const styles = {
   error: { color: 'red', bold: true },
 };
 
+/** What the accent turns into after the Konami code, letter by letter. */
+export const rainbow = ['#ff4c4c', '#ffa94c', '#ffe04c', '#6fe36f', '#4cc9ff', '#8c8cff', '#ff7ad9'];
+
 /** Ink border style name, and its colour. */
 export const border = { style: 'round', color: styles.muted.color };
 

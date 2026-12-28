@@ -1,5 +1,6 @@
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 import { glyphs, layout, styles } from '../theme.js';
+import { Accent } from './Accent.jsx';
 import { HintFooter } from './HintFooter.jsx';
 import { Row } from './Row.jsx';
 
@@ -8,7 +9,7 @@ export function Question({ label, hints, children }) {
   return (
     <Box flexDirection="column">
       <Row glyph={glyphs.asking} glyphStyle={styles.accent}>
-        <Text {...styles.title}>{label}</Text>
+        <Accent {...styles.title} always offset={1}>{label}</Accent>
       </Row>
       <Box flexDirection="column" marginLeft={layout.indent + 1}>{children}</Box>
       <HintFooter hints={hints} />

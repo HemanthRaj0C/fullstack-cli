@@ -37,3 +37,23 @@ export function spinnerVerb(first, elapsedMs) {
 export function thankYou(count) {
   return count === 10 ? text.eggs.tenth : null;
 }
+
+const KONAMI = 'up up down down left right left right b a';
+
+/**
+ * Watches for the Konami code. Call the result with every key, in order.
+ * @returns {(input: string, key: object) => boolean} true when this key completed the code
+ */
+export function konamiDetector() {
+  let last = [];
+  return (input, key) => {
+    const arrow = ['up', 'down', 'left', 'right'].find((name) => key[`${name}Arrow`]);
+    // Fast typing can arrive in one piece, and with the enter that ended it
+    const letters = key.ctrl || key.meta ? [] : [...input.toLowerCase().replace(/\r$/, '')];
+    const pressed = arrow ? [arrow] : letters;
+    last = [...last, ...(pressed.length ? pressed : ['other'])].slice(-10);
+    if (last.join(' ') !== KONAMI) return false;
+    last = [];
+    return true;
+  };
+}

@@ -2,6 +2,7 @@ import { Box, Text } from 'ink';
 import { BACKEND_URL, getEnvHint, getFrontendUrl, getNextSteps, hasSeparateBackend } from '../../../utils/meta.js';
 import { thankYou } from '../../eggs.js';
 import { glyphs, layout, styles, text } from '../theme.js';
+import { Accent } from './Accent.jsx';
 import { AnsweredLine } from './AnsweredLine.jsx';
 import { Row } from './Row.jsx';
 import { Words } from './Words.jsx';
@@ -26,7 +27,7 @@ export function Finish({ answers, count }) {
         <Box key={title} flexDirection="column" marginTop={1}>
           <Row glyph={i + 1} glyphStyle={styles.muted}><Words {...styles.text}>{title}</Words></Row>
           <Box flexDirection="column" marginLeft={layout.indent + 2}>
-            {commands.flatMap(splitCommand).map((command) => <Text key={command} {...styles.accent}>{command}</Text>)}
+            {commands.flatMap(splitCommand).map((command) => <Accent key={command} {...styles.accent}>{command}</Accent>)}
             {title.includes('backend/.env') && getEnvHint(database, backend).map((hint) => (
               <Words key={hint} {...styles.muted}>{hint}</Words>
             ))}

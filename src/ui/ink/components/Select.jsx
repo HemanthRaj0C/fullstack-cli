@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
-import { Text, useInput } from 'ink';
+import { useInput } from 'ink';
+import { konamiDetector } from '../../eggs.js';
 import { glyphs, styles, text } from '../theme.js';
+import { Accent, useRainbow } from './Accent.jsx';
 import { Question } from './Question.jsx';
 import { Row } from './Row.jsx';
 
@@ -18,14 +20,17 @@ export function Select({ label, choices, initialValue, onSelect, onBack }) {
   // Several keys can arrive before the next render, so the latest index is kept here too
   const latest = useRef(index);
   const answered = useRef(false);
+  const rainbow = useRainbow();
+  const [isKonami] = useState(konamiDetector);
 
   const move = (by) => {
     latest.current = (latest.current + by + choices.length) % choices.length;
     setIndex(latest.current);
   };
 
-  useInput((_input, key) => {
+  useInput((input, key) => {
     if (answered.current) return;
+    if (isKonami(input, key)) rainbow.start();
     if (key.upArrow) move(-1);
     else if (key.downArrow) move(1);
     else if (key.return) {
@@ -41,7 +46,7 @@ export function Select({ label, choices, initialValue, onSelect, onBack }) {
     <Question label={label} hints={[text.hints.move, text.hints.select, ...(onBack ? [text.hints.back] : [])]}>
       {choices.map((choice, i) => (
         <Row key={choice.name} glyph={i === index ? glyphs.pointer : ' '} glyphStyle={styles.accent}>
-          <Text {...(i === index ? styles.accent : styles.text)}>{choice.name}</Text>
+          <Accent {...(i === index ? styles.accent : styles.text)}>{choice.name}</Accent>
         </Row>
       ))}
     </Question>

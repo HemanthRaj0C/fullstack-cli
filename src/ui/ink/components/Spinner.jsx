@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, useAnimation } from 'ink';
 import { glyphs, spinner, styles } from '../theme.js';
+import { Accent } from './Accent.jsx';
 import { Row } from './Row.jsx';
 
 /** @param {number} ms @returns {string} "14s" or "1m 5s" */
@@ -24,7 +25,7 @@ export function Spinner({ verb, subject, startedAt }) {
   return (
     <Row glyph={spinner.frames[frame % spinner.frames.length]} glyphStyle={styles.accent}>
       <Text>
-        <Text {...styles.accent}>{typeof verb === 'function' ? verb(elapsed) : verb} {subject}{glyphs.ellipsis}</Text>
+        <Accent {...styles.accent}>{`${typeof verb === 'function' ? verb(elapsed) : verb} ${subject}${glyphs.ellipsis}`}</Accent>
         <Text {...styles.muted}> ({formatElapsed(elapsed)})</Text>
       </Text>
     </Row>
