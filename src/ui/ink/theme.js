@@ -98,6 +98,14 @@ export const text = {
     change: 'Change my answers',
     quit: 'Quit',
   },
+  /** Easter eggs; see ui/eggs.js for when they show up. */
+  eggs: {
+    // Keys: the project name in lower case, without - and _
+    names: {
+      helloworld: 'How original. The world says hello back.',
+      sudo: "Nice try. You're still not root.",
+    },
+  },
   /** What happened to the project folder after a run that did not finish. */
   cleanup: {
     none: () => 'Nothing was changed.',

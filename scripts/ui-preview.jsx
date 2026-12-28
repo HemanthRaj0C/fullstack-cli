@@ -13,6 +13,7 @@ import { Select } from '../src/ui/ink/components/Select.jsx';
 import { TextInput } from '../src/ui/ink/components/TextInput.jsx';
 import { HintFooter } from '../src/ui/ink/components/HintFooter.jsx';
 import { spinner, styles } from '../src/ui/ink/theme.js';
+import { nameRemark } from '../src/ui/eggs.js';
 import { VERSION } from '../src/utils/meta.js';
 import { describeProjectNameError } from '../src/utils/projectName.js';
 import { getBackendChoices } from '../src/utils/stack.js';
@@ -46,6 +47,9 @@ const FINISHED = [
     <StepLine status="done" detail="React + Vite (TypeScript) ready">Frontend</StepLine>
     <StepLine status="warning" detail="npm install did not finish within 8 min. Run it yourself: cd backend && npm install">Backend</StepLine>
     <StepLine status="failed" detail="the registry did not answer in time">Frontend</StepLine>
+  </Section>,
+  <Section title="easter eggs">
+    {['hello-world', 'sudo'].map((name) => <AnsweredLine key={name} label="Project" value={name} remark={nameRemark(name)} />)}
   </Section>,
 ];
 

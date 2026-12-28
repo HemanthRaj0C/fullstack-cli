@@ -7,6 +7,7 @@ import { TextInput } from './components/TextInput.jsx';
 import { text } from './theme.js';
 import { displayName } from '../../utils/meta.js';
 import { describeProjectNameError, prefillProjectName, resolveProjectNameInput } from '../../utils/projectName.js';
+import { nameRemark } from '../eggs.js';
 import { QUESTIONS, nextQuestion, previousQuestion } from '../questions.js';
 
 /** Clean up a name from the command line. If that fails, ask, and say why. */
@@ -34,7 +35,8 @@ export function Answers({ answers, notice, count = QUESTIONS.length }) {
       {notice && <StepLine status="warning">{notice}</StepLine>}
       {QUESTIONS.slice(0, count).map(({ id, short }) => {
         if (id === 'overwrite') return answers.overwrite && <AnsweredLine key={id} label={short} value={text.overwrite.answered} />;
-        return <AnsweredLine key={id} label={short} value={displayName(answers[id])} />;
+        const remark = id === 'projectName' ? nameRemark(answers[id]) : null;
+        return <AnsweredLine key={id} label={short} value={displayName(answers[id])} remark={remark} />;
       })}
     </Box>
   );
