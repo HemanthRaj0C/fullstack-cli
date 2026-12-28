@@ -47,13 +47,12 @@ export function History({ items }) {
  * @param {object} props.given - answers from the command line
  * @param {(name: string) => boolean} props.folderExists
  * @param {(answers: object, options: {reporter: object, signal: AbortSignal}) => Promise<void>} props.generate
- * @param {() => void} props.stopChildren - passes ctrl+c on to the programs we started
  * @param {(result: object) => void} [props.onResult] - see runUI() for the results
  * @param {(interrupt: () => void) => void} [props.onReady] - gets a function that does what ctrl+c does
  * @param {() => number | null} [props.countProject] - called once when a project is finished; returns how many there are now
  * @param {Date} [props.now] - when the app was started
  */
-export function App({ given, folderExists, generate, stopChildren, onResult, onReady, countProject = () => null, now = new Date() }) {
+export function App({ given, folderExists, generate, onResult, onReady, countProject = () => null, now = new Date() }) {
   const { exit } = useApp();
   const [printed, setPrinted] = useState([{ kind: 'welcome', now }]); // everything above this run's progress
   // The questions to ask now, or null while generating. id: a fresh Wizard each time.
@@ -119,7 +118,6 @@ export function App({ given, folderExists, generate, stopChildren, onResult, onR
     if (controller.current.signal.aborted) return;
     dispatch({ type: 'stopping' });
     controller.current.abort();
-    stopChildren();
     setTimeout(() => end({ status: 'interrupted' }), STOP_TIMEOUT_MS).unref();
   };
 

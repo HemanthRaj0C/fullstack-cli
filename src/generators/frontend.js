@@ -204,7 +204,7 @@ async function runScaffoldCommand(label, command, args, cwd, reporter, signal) {
       // Check the recent tail, not just this chunk: a banner can span two chunks
       if (!detectedUnexpectedDevServer && hasUnexpectedDevServerOutput(combinedOutput.slice(-2048))) {
         detectedUnexpectedDevServer = true;
-        subprocess.kill('SIGTERM', { forceKillAfterTimeout: 1000 });
+        subprocess.stop();
       }
     });
   }

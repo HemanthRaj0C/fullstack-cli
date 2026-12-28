@@ -103,7 +103,7 @@ const BACKEND_INSTALL_TIMEOUT_MS = 8 * 60 * 1000;
 export async function installBackendDependencies(backendPath, options = {}) {
   const { timeoutMs = BACKEND_INSTALL_TIMEOUT_MS, command = 'npm', args = ['install'], signal } = options;
   try {
-    await runCommand(command, args, { cwd: backendPath, signal, all: true, timeout: timeoutMs, forceKillAfterTimeout: 2000 });
+    await runCommand(command, args, { cwd: backendPath, signal, all: true, timeout: timeoutMs });
     return { status: 'installed' };
   } catch (error) {
     if (error.timedOut) {

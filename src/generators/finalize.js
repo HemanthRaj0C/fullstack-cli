@@ -4,7 +4,7 @@
  */
 import path from 'path';
 import fs from 'fs-extra';
-import { execa } from 'execa';
+import { runCommand } from '../utils/run.js';
 import { displayName, getFrontendUrl, BACKEND_URL, hasSeparateBackend } from '../utils/meta.js';
 
 /**
@@ -20,21 +20,26 @@ export async function removeNestedGit(projectPath) {
 const NO_IDENTITY_MESSAGE =
   'Git repository created, but the first commit was skipped: set git user.name and user.email, then run "git commit".';
 
+/** Signing or a hook may wait for input that nobody can give. */
+const GIT_TIMEOUT_MS = 60 * 1000;
+
 /**
  * git init + add + first commit.
  * @param {string} projectPath
+ * @param {{signal?: AbortSignal, timeoutMs?: number}} [options] - signal: stops git
  * @returns {Promise<{status: 'committed'|'no-commit'|'failed', message: string}>}
  */
-export async function initGit(projectPath) {
+export async function initGit(projectPath, { signal, timeoutMs = GIT_TIMEOUT_MS } = {}) {
+  const git = (...args) => runCommand('git', args, { cwd: projectPath, signal, timeout: timeoutMs });
   try {
-    await execa('git', ['init'], { cwd: projectPath });
+    await git('init');
   } catch (error) {
     return { status: 'failed', message: `Git init skipped: ${error.shortMessage || error.message}` };
   }
 
   try {
-    await execa('git', ['add', '.'], { cwd: projectPath });
-    await execa('git', ['commit', '-m', 'Initial commit from FullStack CLI'], { cwd: projectPath });
+    await git('add', '.');
+    await git('commit', '-m', 'Initial commit from FullStack CLI');
     return { status: 'committed', message: 'Git repository initialized' };
   } catch (error) {
     const output = `${error.stderr || ''}${error.stdout || ''}`;

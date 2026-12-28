@@ -97,8 +97,9 @@ const SCRIPT = `
   import { runProject } from ${JSON.stringify(new URL('../src/runProject.js', import.meta.url).href)};
   process.exitCode = await runProject({ given: JSON.parse(process.env.GIVEN) });
 `;
-async function start(given, stdio = ['ignore', 'pipe', 'pipe']) {
+async function start(given, stdio = ['ignore', 'pipe', 'pipe'], prepare = async () => {}) {
   const cwd = await fs.mkdtemp(path.join(sandbox.root, 'plain-'));
+  await prepare(cwd);
   const child = spawn(process.execPath, ['--import', new URL('../scripts/jsx.js', import.meta.url).href, '--input-type=module', '-e', SCRIPT], {
     cwd, stdio, env: { ...process.env, GIVEN: JSON.stringify(given) },
   });
@@ -147,3 +148,21 @@ for (const [signal, expected] of [['SIGINT', 130], ['SIGTERM', 143]]) {
     assert.match(run.seen.err, /Stopped/);
   });
 }
+
+test('SIGTERM while npm runs inside the scaffolder: npm stops too, and the original folder comes back', async () => {
+  // Like create-next-app: exits with 0 when stopped, but its npm install goes on writing
+  await sandbox.setBin('npx', `trap 'exit 0' TERM INT; sh -c 'while true; do mkdir -p frontend/node_modules; date > frontend/node_modules/x; sleep 0.02; done' & echo busy; wait`);
+  const run = await start({ ...GIVEN, overwrite: true }, undefined, async (cwd) => {
+    await fs.outputFile(path.join(cwd, 'shop', 'mine.txt'), 'mine');
+  });
+  const project = path.join(run.cwd, 'shop');
+  while (!await fs.pathExists(path.join(project, 'frontend', 'node_modules', 'x'))) await new Promise((r) => { setTimeout(r, 20); });
+  const startedAt = Date.now();
+  run.child.kill('SIGTERM');
+  const [code] = await run.closed;
+  assert.equal(code, 143);
+  assert.ok(Date.now() - startedAt < 5000, 'without waiting for the time limit');
+  await new Promise((r) => { setTimeout(r, 200); });
+  assert.deepEqual(await fs.readdir(run.cwd), ['shop']);
+  assert.deepEqual(await fs.readdir(project), ['mine.txt']);
+});

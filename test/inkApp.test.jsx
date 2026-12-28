@@ -14,17 +14,15 @@ const CTRL_C = '\x03';
 /** Start the app with every answer given, and a fake engine. */
 function start(generate, { given = GIVEN, folderExists = () => false } = {}) {
   const results = [];
-  let stopped = 0;
   const app = render(
     <App
       given={given}
       folderExists={folderExists}
       generate={generate}
-      stopChildren={() => { stopped++; }}
       onResult={(result) => results.push(result)}
     />
   );
-  return { app, results, stopped: () => stopped, frame: () => strip(app.frames.join('\n')), last: () => strip(app.lastFrame()) };
+  return { app, results, frame: () => strip(app.frames.join('\n')), last: () => strip(app.lastFrame()) };
 }
 
 /** Wait until something is true, instead of guessing how long it takes. */
@@ -86,7 +84,6 @@ test('ctrl+c while generating stops the installs, waits for the cleanup, and say
   await shows(ui, /the frontend…/);
   ui.app.stdin.write(CTRL_C);
   await shows(ui, /Stopping/);
-  assert.equal(ui.stopped(), 1);
   assert.equal(ui.results.length, 0, 'must wait for the cleanup');
   cleanedUp();
   await ended(ui);

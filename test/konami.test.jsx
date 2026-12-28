@@ -20,7 +20,7 @@ const isRainbow = (frame) => ONLY_RAINBOW.filter((code) => frame.includes(code))
 /** Start the app, send keys, and look at the last frame. */
 async function play(keys, { given = {}, generate = () => new Promise(() => {}) } = {}) {
   const received = [];
-  const app = render(<App given={given} folderExists={() => false} stopChildren={() => {}}
+  const app = render(<App given={given} folderExists={() => false}
     generate={(answers, options) => { received.push(answers); return generate(answers, options); }} />);
   await wait(30);
   for (const key of keys) {

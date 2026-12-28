@@ -62,7 +62,7 @@ test('the night line is under the welcome box and fits every width', () => {
 });
 
 test('the real app uses the time it was started', () => {
-  const props = { given: {}, folderExists: () => false, generate: async () => {}, stopChildren() {} };
+  const props = { given: {}, folderExists: () => false, generate: async () => {} };
   for (const [now, shown] of [[at(3), true], [at(14), false]]) {
     const app = render(<App {...props} now={now} />);
     assert.equal(strip(app.frames.join('\n')).includes(nightRemark(at(3))), shown);
@@ -143,7 +143,7 @@ const finish = async (count, generate = async () => {}) => {
   let counted = 0;
   const results = [];
   const app = render(<App
-    given={{ projectName: 'shop', ...STACK }} folderExists={() => false} generate={generate} stopChildren={() => {}}
+    given={{ projectName: 'shop', ...STACK }} folderExists={() => false} generate={generate}
     onResult={(result) => results.push(result)} countProject={() => { counted++; return count; }}
   />);
   const shown = () => strip(app.frames.join('\n'));

@@ -92,7 +92,7 @@ export async function generateProject(answers, { projectPath, overwrite = false,
     }
 
     start('finalize');
-    await finalize(answers, projectPath, reporter);
+    await finalize(answers, projectPath, reporter, signal);
     signal?.throwIfAborted();
     reporter.stepDone('finalize');
   } catch (error) {
@@ -115,7 +115,7 @@ export async function generateProject(answers, { projectPath, overwrite = false,
   }
 }
 
-async function finalize(answers, projectPath, reporter) {
+async function finalize(answers, projectPath, reporter, signal) {
   const cleanup = reporter.task('Cleaning up...');
   try {
     await removeNestedGit(projectPath);
@@ -127,7 +127,7 @@ async function finalize(answers, projectPath, reporter) {
   await writeRootFiles(answers, projectPath);
 
   const git = reporter.task('Initializing git repository...');
-  const result = await initGit(projectPath);
+  const result = await initGit(projectPath, { signal });
   if (result.status === 'committed') {
     git.done(result.message);
   } else {

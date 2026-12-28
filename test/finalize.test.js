@@ -133,3 +133,19 @@ test('README install block can be pasted as-is (each line starts from the projec
   assert.ok(lines.length >= 2);
   for (const line of lines) assert.match(line, /^\(cd (frontend|backend) && .+\)$/);
 });
+
+test('a git hook that hangs does not hang the run: the project stays, without the first commit', async () => {
+  const dir = await tempProject();
+  const hooks = await fs.mkdtemp(path.join(os.tmpdir(), 'fs-cli-hooks-'));
+  await fs.outputFile(path.join(hooks, 'pre-commit'), '#!/bin/sh\nsleep 60\n', { mode: 0o755 });
+  const result = await withEnv(
+    {
+      GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com',
+      GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com',
+      GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: hooks,
+    },
+    () => initGit(dir, { timeoutMs: 500 })
+  );
+  assert.equal(result.status, 'no-commit');
+  assert.match(result.message, /took too long/);
+});
