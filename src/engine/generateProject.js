@@ -91,14 +91,16 @@ export async function generateProject(answers, { projectPath, overwrite = false,
     reporter.stepDone('finalize');
   } catch (error) {
     reporter.stepFail(step, error.message);
-    const outcome = await undo({ projectPath, backupPath, folderCreated });
+    const outcome = await undo({ projectPath, backupPath, folderCreated, reporter });
     throw new GenerationError(error, { step, cancelled: signal?.aborted === true, ...outcome });
   }
 
   // Outside the try on purpose: the project is finished, so a problem deleting
   // the old copy must never reach the code above that removes the project.
   if (backupPath) {
+    const task = reporter.task('Deleting the old copy of your folder...');
     const discarded = await discardBackup(backupPath);
+    task.done();
     if (!discarded.ok) reporter.warn(discarded.message);
   }
 }
@@ -124,21 +126,27 @@ async function finalize(answers, projectPath, reporter) {
 }
 
 /** Put the disk back the way it was. Never throws: reports what happened. */
-async function undo({ projectPath, backupPath, folderCreated }) {
+async function undo({ projectPath, backupPath, folderCreated, reporter }) {
   if (backupPath) {
+    const task = reporter.task('Putting your original folder back...');
     try {
       await restoreBackup(projectPath, backupPath);
+      task.done();
       return { cleanup: 'restored' };
     } catch (cleanupError) {
+      task.fail();
       return { cleanup: 'restore-failed', cleanupError, backupPath };
     }
   }
 
   if (folderCreated) {
+    const task = reporter.task('Removing the unfinished project...');
     try {
       await removeFolder(projectPath);
+      task.done();
       return { cleanup: 'removed' };
     } catch (cleanupError) {
+      task.fail();
       return { cleanup: 'cleanup-failed', cleanupError };
     }
   }

@@ -167,3 +167,14 @@ test('an ordinary failure is not marked as cancelled', async () => {
   await sandbox.setBin('npx', 'exit 1');
   assert.equal((await run()).error.cancelled, false);
 });
+
+test('slow cleanups are announced, so a UI never looks frozen', async () => {
+  const cleaning = (r) => r.events.filter((e) => e.step === null && e.type.startsWith('task:')).map((e) => [e.type, e.message]);
+  const once = (message) => [['task:start', message], ['task:done', message]];
+
+  assert.deepEqual(cleaning(await run()), [], 'nothing to clean up');
+  assert.deepEqual(cleaning(await run({ existing: true })), once('Deleting the old copy of your folder...'));
+  await sandbox.setBin('npx', 'exit 1');
+  assert.deepEqual(cleaning(await run()), once('Removing the unfinished project...'));
+  assert.deepEqual(cleaning(await run({ existing: true })), once('Putting your original folder back...'));
+});

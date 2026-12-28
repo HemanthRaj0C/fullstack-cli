@@ -254,3 +254,14 @@ test('progress fits 40, 80 and 120 columns; long output is cut, not wrapped', ()
     assert.equal(live.split('\n').filter((l) => l.includes('https')).length, 4);
   }
 });
+
+test('while cleaning up there is a spinner, not an empty screen', async () => {
+  const ui = start((_a, { reporter }) => {
+    reporter.stepStart('frontend');
+    reporter.stepFail('frontend', 'boom');
+    reporter.task('Removing the unfinished project...');
+    return new Promise(() => {});
+  });
+  await shows(ui, /Cleaning up… \(0s\)[^]*Removing the unfinished project/);
+  ui.app.unmount();
+});

@@ -109,3 +109,19 @@ test('while stopping, the cancelled step is not reported as failed', () => {
   assert.equal(state.stopping, true);
   assert.deepEqual(state.lines, []);
 });
+
+test('work after the last step is shown while it runs, and leaves no line', () => {
+  const during = play((r) => {
+    r.stepStart('frontend');
+    r.stepFail('frontend', 'boom');
+    r.task('Removing the unfinished project...');
+  });
+  assert.deepEqual(during.cleaning, { task: 'Removing the unfinished project...', startedAt: 1000 });
+  const after = play((r) => {
+    r.stepStart('frontend');
+    r.stepFail('frontend', 'boom');
+    r.task('Removing...').done();
+  });
+  assert.equal(after.cleaning, null);
+  assert.equal(after.lines.length, 1);
+});

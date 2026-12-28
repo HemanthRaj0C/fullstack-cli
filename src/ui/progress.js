@@ -15,9 +15,9 @@ const OUTPUT_LINES = 3;
 /**
  * @typedef {{status: 'done'|'warning'|'failed', label: string, detail: string}} Line
  * @typedef {{step: string, startedAt: number, task: string|null, lastDone: string, output: string[], warnings: string[]}} Current
- * @type {{lines: Line[], current: Current | null, stopping: boolean}}
+ * @type {{lines: Line[], current: Current | null, cleaning: {task: string, startedAt: number} | null, stopping: boolean}}
  */
-export const initialProgress = { lines: [], current: null, stopping: false };
+export const initialProgress = { lines: [], current: null, cleaning: null, stopping: false };
 
 /**
  * @param {typeof initialProgress} state
@@ -33,6 +33,10 @@ export function updateProgress(state, event) {
   if (state.stopping) return state;
 
   const { current } = state;
+  // A task outside any step: cleaning up after the last one
+  if (step === null && type.startsWith('task:')) {
+    return { ...state, cleaning: type === 'task:start' ? { task: message, startedAt: event.at } : null };
+  }
   const change = (changes) => (current ? { ...state, current: { ...current, ...changes } } : state);
   const finish = (lines) => ({ ...state, lines: [...state.lines, ...lines], current: null });
   const label = LABELS[step] ?? LABELS.folder;

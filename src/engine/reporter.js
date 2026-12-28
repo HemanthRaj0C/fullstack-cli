@@ -11,6 +11,7 @@
  *   task:output                          one line printed by the tool a task runs, unfiltered
  *
  * `step` is the step that was running when the log/warn/task began, or null.
+ * A task without a step is cleaning up after the last one.
  */
 
 /**

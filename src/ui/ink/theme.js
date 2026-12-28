@@ -88,6 +88,7 @@ export const text = {
     backend: 'the backend',
     finalize: 'the finishing touches',
   },
+  cleaning: { verb: 'Cleaning', subject: 'up' },
   stopping: { verb: 'Stopping', subject: 'and cleaning up', hint: 'ctrl+c again to quit right now' },
   stopped: 'Stopped',
   finish: {
