@@ -4,6 +4,7 @@ import ora from 'ora';
 import path from 'path';
 import fs from 'fs-extra';
 import { injectBackendStatus } from './backendStatus.js';
+import { silentReporter } from '../engine/reporter.js';
 
 const SCAFFOLD_TIMEOUT_MS = 8 * 60 * 1000;
 const SCAFFOLD_HEARTBEAT_MS = 4 * 1000;
@@ -67,7 +68,7 @@ function getFrontendScaffoldAttempts(frontend, language = 'js') {
   return [];
 }
 
-export async function generateFrontend(answers, projectPath) {
+export async function generateFrontend(answers, projectPath, reporter = silentReporter) {
   const { frontend, language = 'js' } = answers;
   const backendHealthUrl = answers.backend === 'nextjs-api' ? '/api/health' : 'http://localhost:5000/api/health';
   const logger = createScopedLogger(answers.__log, 'frontend');
@@ -80,20 +81,20 @@ export async function generateFrontend(answers, projectPath) {
 
   switch (frontend) {
     case 'nextjs':
-      await generateNextJS(answers, projectPath, backendHealthUrl, logger, language);
+      await generateNextJS(answers, projectPath, backendHealthUrl, logger, language, reporter);
       break;
     case 'react-vite':
-      await generateReactVite(answers, projectPath, backendHealthUrl, logger, language);
+      await generateReactVite(answers, projectPath, backendHealthUrl, logger, language, reporter);
       break;
     case 'svelte':
-      await generateSvelte(answers, projectPath, backendHealthUrl, logger, language);
+      await generateSvelte(answers, projectPath, backendHealthUrl, logger, language, reporter);
       break;
     default:
       throw new Error(`Unsupported frontend: ${frontend}`);
   }
 }
 
-async function generateNextJS(answers, projectPath, backendHealthUrl, logger, language) {
+async function generateNextJS(answers, projectPath, backendHealthUrl, logger, language, reporter) {
   const tuiMode = isTuiMode();
   if (!tuiMode) {
     logger(chalk.gray(`  › Running create-next-app (${getLanguageDisplayName(language)}) in non-interactive mode...\n`));
@@ -118,14 +119,14 @@ async function generateNextJS(answers, projectPath, backendHealthUrl, logger, la
     await ensureFrontendDependencies(frontendPath, logger);
 
     // Inject BackendStatus component
-    await injectBackendStatus(frontendPath, 'nextjs', isTypeScript, answers.backend === 'nextjs-api', backendHealthUrl, logger);
+    await injectBackendStatus(frontendPath, 'nextjs', isTypeScript, answers.backend === 'nextjs-api', backendHealthUrl, reporter);
 
   } catch (error) {
     throw new Error(`Next.js setup failed: ${error.message}`);
   }
 }
 
-async function generateReactVite(answers, projectPath, backendHealthUrl, logger, language) {
+async function generateReactVite(answers, projectPath, backendHealthUrl, logger, language, reporter) {
   const tuiMode = isTuiMode();
   if (!tuiMode) {
     logger(chalk.gray(`  › Running create-vite (${getLanguageDisplayName(language)}) in non-interactive mode...\n`));
@@ -149,14 +150,14 @@ async function generateReactVite(answers, projectPath, backendHealthUrl, logger,
     await ensureFrontendDependencies(frontendPath, logger);
 
     // Inject BackendStatus component
-    await injectBackendStatus(frontendPath, 'react-vite', isTypeScript, false, backendHealthUrl, logger);
+    await injectBackendStatus(frontendPath, 'react-vite', isTypeScript, false, backendHealthUrl, reporter);
 
   } catch (error) {
     throw new Error(`Vite setup failed: ${error.message}`);
   }
 }
 
-async function generateSvelte(answers, projectPath, backendHealthUrl, logger, language) {
+async function generateSvelte(answers, projectPath, backendHealthUrl, logger, language, reporter) {
   const tuiMode = isTuiMode();
   if (!tuiMode) {
     logger(chalk.gray(`  › Running Svelte scaffold (${getLanguageDisplayName(language)}) with compatibility fallbacks...\n`));
@@ -181,7 +182,7 @@ async function generateSvelte(answers, projectPath, backendHealthUrl, logger, la
     await ensureFrontendDependencies(frontendPath, logger);
 
     // Inject BackendStatus component
-    await injectBackendStatus(frontendPath, 'svelte', isTypeScript, false, backendHealthUrl, logger);
+    await injectBackendStatus(frontendPath, 'svelte', isTypeScript, false, backendHealthUrl, reporter);
 
   } catch (error) {
     throw new Error(`SvelteKit setup failed: ${error.message}`);

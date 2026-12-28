@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Writable } from 'node:stream';
+import { createClassicReporter } from '../src/ui/classic/reporter.js';
+import { createBlessedReporter } from '../src/ui/blessed/reporter.js';
+import { captureConsole } from './helpers.js';
+
+const strip = (text) => text.replace(/\x1B\[[0-9;?]*[A-Za-z]/g, '');
+
+function captureStream() {
+  let text = '';
+  const stream = new Writable({ write(chunk, _enc, next) { text += chunk; next(); } });
+  return { stream, read: () => strip(text) };
+}
+
+test('classic: a task is one spinner that ends with the final message', () => {
+  const out = captureStream();
+  const reporter = createClassicReporter({ stream: out.stream });
+  const task = reporter.task('Cloning...');
+  task.update('Installing...');
+  task.done('Backend ready');
+  // ora indents by moving the cursor, which only happens on a real terminal
+  assert.match(out.read(), /✔ Backend ready\n$/);
+});
+
+test('classic: a warned or failed task shows its message', () => {
+  const out = captureStream();
+  const reporter = createClassicReporter({ stream: out.stream });
+  reporter.task('a').warn('install timed out');
+  reporter.task('b').fail('Backend setup failed');
+  assert.match(out.read(), /⚠ install timed out\n/);
+  assert.match(out.read(), /✖ Backend setup failed\n/);
+});
+
+test('classic: warnings and logs are printed as indented lines', async () => {
+  const lines = await captureConsole(async () => {
+    const reporter = createClassicReporter();
+    reporter.warn('Python packages missing');
+    reporter.log('Next.js project created', 'success');
+    reporter.log('Running create-vite');
+  });
+  assert.deepEqual(lines.map(strip), [
+    '  ⚠ Python packages missing\n',
+    '  ✔ Next.js project created',
+    '  › Running create-vite',
+  ]);
+});
+
+function fakeProgress() {
+  const logs = [];
+  return { logs, addLog: (...args) => logs.push(args) };
+}
+
+test('tui: events go to the panel of the step they belong to', () => {
+  const ui = fakeProgress();
+  const reporter = createBlessedReporter(ui);
+  reporter.stepStart('frontend');
+  reporter.task('Adding badge').done('Badge added');
+  reporter.stepDone('frontend');
+  reporter.stepStart('backend');
+  reporter.log('hello');
+  reporter.warn('careful');
+  assert.deepEqual(ui.logs, [
+    ['Adding badge', 'info', 'frontend'],
+    ['Badge added', 'success', 'frontend'],
+    ['hello', 'info', 'backend'],
+    ['careful', 'warning', 'backend'],
+  ]);
+});
+
+test('tui: a warned task is a warning (so the completion screen repeats it)', () => {
+  const ui = fakeProgress();
+  const reporter = createBlessedReporter(ui);
+  reporter.stepStart('backend');
+  reporter.task('Installing').warn('timed out');
+  assert.deepEqual(ui.logs.at(-1), ['timed out', 'warning', 'backend']);
+});

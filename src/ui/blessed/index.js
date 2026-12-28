@@ -9,6 +9,7 @@ import { showSelectScreen } from './screens/SelectScreen.js';
 import { showProgressScreen } from './screens/ProgressScreen.js';
 import { showCompletionScreen } from './screens/CompletionScreen.js';
 import { showErrorScreen } from './screens/ErrorScreen.js';
+import { createBlessedReporter } from './reporter.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
 import { runPreflightChecks } from '../../utils/preflight.js';
 import { backupExisting, restoreBackup, discardBackup } from '../../utils/safeOverwrite.js';
@@ -105,6 +106,7 @@ async function runGeneration(selections, options = {}) {
     if (level === 'warning' && String(message).trim()) runWarnings.push(String(message).trim());
     return addLog(message, level, ...rest);
   };
+  const reporter = createBlessedReporter(progressUI);
   
   // Set environment flag for TUI mode
   const previousTuiFlag = process.env.CREATE_FS_TUI;
@@ -175,6 +177,7 @@ async function runGeneration(selections, options = {}) {
     progressUI.addLog(`Setting up ${normalized.frontend}...`, 'info', 'frontend');
 
     try {
+      reporter.stepStart('frontend');
       await generateFrontend(
         {
           frontend: normalized.frontend,
@@ -187,8 +190,10 @@ async function runGeneration(selections, options = {}) {
             }
           },
         },
-        projectPath
+        projectPath,
+        reporter
       );
+      reporter.stepDone('frontend');
       progressUI.addLog('Frontend setup complete', 'success', 'frontend');
       progressUI.updateStep('frontend', 'done');
     } catch (err) {
@@ -207,19 +212,13 @@ async function runGeneration(selections, options = {}) {
       progressUI.addLog(`Setting up ${normalized.backend}...`, 'info', 'backend');
 
       try {
+        reporter.stepStart('backend');
         await generateBackend(
-          {
-            backend: normalized.backend,
-            database: normalized.database,
-            __log: (msg, type, phase) => {
-              const cleanMsg = cleanLogMessage(msg);
-              if (cleanMsg) {
-                progressUI.addLog(cleanMsg, type || 'info', phase || 'backend');
-              }
-            },
-          },
-          projectPath
+          { backend: normalized.backend, database: normalized.database },
+          projectPath,
+          reporter
         );
+        reporter.stepDone('backend');
         progressUI.addLog('Backend setup complete', 'success', 'backend');
         progressUI.updateStep('backend', 'done');
       } catch (err) {

@@ -1,17 +1,15 @@
 import path from 'path';
 import fs from 'fs-extra';
-import chalk from 'chalk';
-import ora from 'ora';
+import { silentReporter } from '../engine/reporter.js';
 import { insertAfterFirstJsxOpenTag } from './jsxInject.js';
 
 /**
  * Add the BackendStatus badge to a freshly scaffolded frontend. Never throws:
- * on failure it warns (ora in classic mode, `logger(msg, 'warning')` otherwise).
- * @param {(message: string, type?: string) => void} [logger]
+ * on failure its task ends as a warning.
+ * @param {ReturnType<typeof import('../engine/reporter.js').createReporter>} [reporter]
  */
-export async function injectBackendStatus(frontendPath, framework, isTypeScript, isIntegrated, backendUrl, logger) {
-  const tuiMode = process.env.CREATE_FS_TUI === '1';
-  const spinner = tuiMode ? null : ora({ text: 'Adding BackendStatus component...', color: 'red' }).start();
+export async function injectBackendStatus(frontendPath, framework, isTypeScript, isIntegrated, backendUrl, reporter = silentReporter) {
+  const task = reporter.task('Adding BackendStatus component...');
 
   try {
     switch (framework) {
@@ -25,16 +23,9 @@ export async function injectBackendStatus(frontendPath, framework, isTypeScript,
         await injectSvelte(frontendPath, backendUrl);
         break;
     }
-    if (spinner) {
-      spinner.succeed(chalk.dim('BackendStatus component added'));
-    }
+    task.done('BackendStatus component added');
   } catch (error) {
-    const message = `Could not auto-inject BackendStatus: ${error.message}`;
-    if (spinner) {
-      spinner.warn(chalk.red(message));
-    } else if (typeof logger === 'function') {
-      logger(message, 'warning');
-    }
+    task.warn(`Could not auto-inject BackendStatus: ${error.message}`);
   }
 }
 

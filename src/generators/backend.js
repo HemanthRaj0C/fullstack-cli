@@ -1,8 +1,7 @@
 import { execa } from 'execa';
-import chalk from 'chalk';
-import ora from 'ora';
 import path from 'path';
 import fs from 'fs-extra';
+import { silentReporter } from '../engine/reporter.js';
 
 // GitHub template repositories
 const TEMPLATES = {
@@ -20,30 +19,22 @@ const DATABASE_BRANCHES = {
   none: 'main'
 };
 
-export async function generateBackend(answers, projectPath) {
+/**
+ * Clone the backend template and install its dependencies.
+ * @param {{backend: string, database: string}} answers
+ * @param {string} projectPath
+ * @param {ReturnType<typeof import('../engine/reporter.js').createReporter>} [reporter]
+ * @param {{installTimeoutMs?: number}} [options]
+ */
+export async function generateBackend(answers, projectPath, reporter = silentReporter, options = {}) {
   const { backend, database } = answers;
-  const logger = createScopedLogger(answers.__log, 'backend');
-  const tuiMode = isTuiMode();
-  
-  // Only show styled header in non-TUI mode
-  if (!tuiMode) {
-    logger(`  ${chalk.dim('›')} ${chalk.dim('Setting up')} ${chalk.white(backend)}`);
-  }
-  
-  const spinner = tuiMode ? null : ora({ text: 'Initializing...', color: 'red', spinner: 'dots', indent: 2 }).start();
+  const branch = DATABASE_BRANCHES[database];
+  const task = reporter.task(`Cloning ${backend} template (${branch} branch)...`);
 
   try {
     const templateUrl = TEMPLATES[backend];
-    const branch = DATABASE_BRANCHES[database];
     const backendPath = path.join(projectPath, 'backend');
     const isPython = backend === 'fastapi';
-    
-    // Update spinner text
-    if (spinner) {
-      spinner.text = `Cloning ${backend} template (${branch} branch)...`;
-    } else {
-      logger(`  > Cloning ${backend} template (${branch} branch)...`);
-    }
     
     await execa('git', [
       'clone',
@@ -71,47 +62,22 @@ export async function generateBackend(answers, projectPath) {
       await fs.writeFile(envFile, applySupabaseEnv(envContent, backend));
     }
 
-    // Install dependencies
-    if (spinner) {
-      spinner.text = 'Installing backend dependencies...';
-    } else {
-      logger('  > Installing backend dependencies...');
-    }
-    
     if (isPython) {
-      // For Python, just show message (user needs venv)
-      if (spinner) {
-        spinner.succeed(chalk.dim('Backend ready'));
-      } else {
-        logger('Backend ready', 'success');
-      }
-      if (!tuiMode) {
-        logger(`  ${chalk.red('⚠')} ${chalk.dim('Python packages are not installed yet: see \"Set up the Python backend\" in the next steps')}\n`);
-      } else {
-        logger('Python packages are not installed yet: see \"Set up the Python backend\" in the next steps', 'warning');
-      }
+      // Python packages belong in a virtualenv, which the user creates
+      task.done('Backend ready');
+      reporter.warn('Python packages are not installed yet: see "Set up the Python backend" in the next steps');
+      return;
+    }
+
+    task.update('Installing backend dependencies...');
+    const install = await installBackendDependencies(backendPath, { timeoutMs: options.installTimeoutMs });
+    if (install.status === 'timed-out') {
+      task.warn(install.message);
     } else {
-      // For Node.js backends, auto-install
-      // npm output is not streamed, to keep the spinner clean and compact.
-      const install = await installBackendDependencies(backendPath);
-
-      if (install.status === 'timed-out') {
-        if (spinner) {
-          spinner.warn(chalk.red(install.message));
-        } else {
-          logger(install.message, 'warning');
-        }
-      } else if (spinner) {
-        spinner.succeed(chalk.dim('Backend ready (dependencies installed)'));
-      } else {
-        logger('Backend dependencies installed', 'success');
-      }
+      task.done('Backend ready (dependencies installed)');
     }
-
   } catch (error) {
-    if (spinner) {
-      spinner.fail(chalk.red('Backend setup failed'));
-    }
+    task.fail('Backend setup failed');
     throw new Error(`Failed to setup backend: ${error.message}`);
   }
 }
@@ -176,16 +142,4 @@ export function applySupabaseEnv(envContent, backend) {
     'DB_SSL_CA=./prod-ca-2021.crt',
     '',
   ].join('\n');
-}
-
-function createScopedLogger(externalLogger, phase) {
-  if (typeof externalLogger === 'function') {
-    return (message, type = 'info') => externalLogger(message, type, phase);
-  }
-
-  return (message) => console.log(message);
-}
-
-function isTuiMode() {
-  return process.env.CREATE_FS_TUI === '1';
 }

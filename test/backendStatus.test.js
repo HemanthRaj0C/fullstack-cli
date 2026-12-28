@@ -2,10 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs-extra';
 import { injectBackendStatus } from '../src/generators/backendStatus.js';
+import { createRecordingReporter } from '../src/engine/reporter.js';
 import { makeTempProject, assertParses } from './helpers.js';
-
-// Silence ora spinners/logs; force the code path that never prints.
-process.env.CREATE_FS_TUI = '1';
 
 const BACKEND_URL = 'http://localhost:5000/api/health';
 
@@ -58,13 +56,13 @@ test('warns instead of corrupting when no JSX return is found', async () => {
   const original = 'export default function App() { return null }\n';
   await fs.writeFile(`${dir}/src/App.jsx`, original);
 
-  const logs = [];
-  await injectBackendStatus(dir, 'react-vite', false, false, BACKEND_URL, (msg, type) => logs.push({ msg, type }));
+  const { reporter, events } = createRecordingReporter();
+  await injectBackendStatus(dir, 'react-vite', false, false, BACKEND_URL, reporter);
 
   assert.equal(await fs.readFile(`${dir}/src/App.jsx`, 'utf8'), original);
   assert.ok(
-    logs.some((l) => l.type === 'warning' && /BackendStatus/.test(l.msg)),
-    `expected a warning, got ${JSON.stringify(logs)}`
+    events.some((e) => e.type === 'task:warn' && /BackendStatus/.test(e.message)),
+    `expected a warning, got ${JSON.stringify(events)}`
   );
 });
 
@@ -108,11 +106,11 @@ for (const c of [
   test(`${c.framework}: a missing page file produces a warning, not silence`, async () => {
     const { dir } = await makeTempProject(c.fixture, c.rel);
     await fs.remove(`${dir}/${c.rel}`);
-    const logs = [];
-    await injectBackendStatus(dir, c.framework, false, false, BACKEND_URL, (msg, type) => logs.push({ msg, type }));
+    const { reporter, events } = createRecordingReporter();
+    await injectBackendStatus(dir, c.framework, false, false, BACKEND_URL, reporter);
     assert.ok(
-      logs.some((l) => l.type === 'warning' && /BackendStatus/.test(l.msg)),
-      `expected a warning, got ${JSON.stringify(logs)}`
+      events.some((e) => e.type === 'task:warn' && /BackendStatus/.test(e.message)),
+      `expected a warning, got ${JSON.stringify(events)}`
     );
   });
 }

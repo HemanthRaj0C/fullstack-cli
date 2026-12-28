@@ -25,6 +25,7 @@ import {
 } from '../utils/stack.js';
 import { runPreflightChecks } from '../utils/preflight.js';
 import { displayName } from '../utils/meta.js';
+import { createClassicReporter } from '../ui/classic/reporter.js';
 import { backupExisting, restoreBackup, discardBackup } from '../utils/safeOverwrite.js';
 
 // ─── Theme constants ─────────────────────────────────────────
@@ -265,15 +266,22 @@ export async function createProject(projectName, options = {}) {
     projectCreated = true;
     stepResult('Project Directory', answers.projectName);
 
+    const reporter = createClassicReporter();
+
     // ─── Step 3: Frontend ──────────────────────────────────
     sectionHeader(`Frontend Setup ${chalk.dim('· ' + dn(answers.frontend) + ' (' + dn(answers.language) + ')')}`);
-    await generateFrontend(answers, projectPath);
+    reporter.stepStart('frontend');
+    await generateFrontend(answers, projectPath, reporter);
+    reporter.stepDone('frontend');
     stepResult('Frontend Setup', `${dn(answers.frontend)} (${dn(answers.language)}) ready`);
 
     // ─── Step 4: Backend ───────────────────────────────────
     if (answers.backend !== 'nextjs-api') {
       sectionHeader(`Backend Setup ${chalk.dim('· ' + dn(answers.backend))}`);
-      await generateBackend(answers, projectPath);
+      console.log(`  ${chalk.dim('›')} ${chalk.dim('Setting up')} ${chalk.white(answers.backend)}`);
+      reporter.stepStart('backend');
+      await generateBackend(answers, projectPath, reporter);
+      reporter.stepDone('backend');
       stepResult('Backend Setup', `${dn(answers.backend)} ready`);
     } else {
       stepResult('Backend Setup', 'integrated with Next.js');
