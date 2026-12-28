@@ -23,6 +23,17 @@ export function isSnowing(now) {
 }
 
 /**
+ * A row of flakes, blown to the right. What leaves at the end comes back in front.
+ * @param {string} row
+ * @param {number} steps
+ * @returns {string}
+ */
+export function drift(row, steps) {
+  const at = row.length - (steps % row.length);
+  return row.slice(at) + row.slice(0, at);
+}
+
+/**
  * The spinner word for a step, moving on during long ones.
  * @param {number} first - index of the step's first word
  * @param {number} elapsedMs - how long the step has been running

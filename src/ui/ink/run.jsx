@@ -34,6 +34,8 @@ export async function runUI({ given, folderExists, generate, countProject }) {
       folderExists={folderExists}
       generate={generate}
       countProject={countProject}
+      // tmux tells us about a new window size late; drawing the box in between leaves pieces of it behind
+      movingSnow={!process.env.TMUX}
       onReady={(fn) => { interrupt = fn; }}
     />,
     // interactive: we only get here when it is; Ink's own check would show no questions with an empty CI=

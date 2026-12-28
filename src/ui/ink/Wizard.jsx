@@ -50,9 +50,10 @@ export function Answers({ answers, notice, count = QUESTIONS.length }) {
  * @param {object} [props.given] - answers that are already known, e.g. from the command line
  * @param {object} [props.initial] - earlier answers, asked again but already selected
  * @param {(name: string) => boolean} props.folderExists
+ * @param {(first: boolean) => void} [props.onMove] - first: is this the first question that is asked?
  * @param {(answers: object, notice: string | null) => void} props.onDone - notice: shown above the answers
  */
-export function Wizard({ given = {}, initial = {}, folderExists, onDone }) {
+export function Wizard({ given = {}, initial = {}, folderExists, onMove, onDone }) {
   const [state, setState] = useState(() => start({ given, initial, folderExists }));
   const { index, answers, notice } = state;
   const context = { given: state.given, folderExists };
@@ -75,6 +76,8 @@ export function Wizard({ given = {}, initial = {}, folderExists, onDone }) {
   });
 
   const previous = question ? previousQuestion(index, answers, context) : -1;
+  const first = Boolean(question) && previous < 0;
+  useEffect(() => { onMove?.(first); }, [first]);
   const back = previous < 0 ? undefined : () => setState({ ...state, index: previous });
 
   return (

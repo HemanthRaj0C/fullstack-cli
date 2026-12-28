@@ -20,6 +20,7 @@ function start(generate, { given = GIVEN, folderExists = () => false } = {}) {
       folderExists={folderExists}
       generate={generate}
       onResult={(result) => results.push(result)}
+      now={new Date(2026, 5, 10, 12)}
     />
   );
   return { app, results, frame: () => strip(app.frames.join('\n')), last: () => strip(app.lastFrame()) };

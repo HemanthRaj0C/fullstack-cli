@@ -12,7 +12,7 @@ import { Finish } from './components/Finish.jsx';
 import { Running } from './components/Running.jsx';
 import { Select } from './components/Select.jsx';
 import { StepLine } from './components/StepLine.jsx';
-import { Welcome } from './components/Welcome.jsx';
+import { SnowingWelcome, Welcome } from './components/Welcome.jsx';
 import { text } from './theme.js';
 import { Answers, Wizard } from './Wizard.jsx';
 
@@ -27,7 +27,7 @@ export function History({ items }) {
         if (kind === 'welcome') {
           return (
             <Box key={i} marginY={1}>
-              <Welcome version={VERSION} remark={nightRemark(item.now)} snow={isSnowing(item.now)} />
+              <Welcome version={VERSION} remark={nightRemark(item.now)} snow={isSnowing(item.now)} blown={item.blown} />
             </Box>
           );
         }
@@ -51,10 +51,15 @@ export function History({ items }) {
  * @param {(interrupt: () => void) => void} [props.onReady] - gets a function that does what ctrl+c does
  * @param {() => number | null} [props.countProject] - called once when a project is finished; returns how many there are now
  * @param {Date} [props.now] - when the app was started
+ * @param {boolean} [props.movingSnow] - false: snow stands still
  */
-export function App({ given, folderExists, generate, onResult, onReady, countProject = () => null, now = new Date() }) {
+export function App({ given, folderExists, generate, onResult, onReady, countProject = () => null, now = new Date(), movingSnow = true }) {
   const { exit } = useApp();
-  const [printed, setPrinted] = useState([{ kind: 'welcome', now }]); // everything above this run's progress
+  // Everything above this run's progress. Empty during the first questions in December: the welcome box
+  // is then still being redrawn, because the snow moves whenever the first question is open
+  const [printed, setPrinted] = useState(() => (movingSnow && isSnowing(now) ? [] : [{ kind: 'welcome', now }]));
+  const [atFirstQuestion, setAtFirstQuestion] = useState(true);
+  const blown = useRef(0);
   // The questions to ask now, or null while generating. id: a fresh Wizard each time.
   const [asking, setAsking] = useState({ id: 0, given });
   const [failed, setFailed] = useState(null); // { answers, error } while asking what to do
@@ -65,10 +70,14 @@ export function App({ given, folderExists, generate, onResult, onReady, countPro
   const controller = useRef(null); // set while generating
   const ended = useRef(false);
 
+  /** Print the welcome box for good, with the snow where it is now. */
+  const printWelcome = () => setPrinted((items) => (items.length ? items : [{ kind: 'welcome', now, blown: blown.current }]));
+
   // Only the first ending counts, e.g. when a second ctrl+c did not wait
   const end = (result, item) => {
     if (ended.current) return;
     ended.current = true;
+    printWelcome();
     setEnding({ result, item });
   };
 
@@ -81,6 +90,7 @@ export function App({ given, folderExists, generate, onResult, onReady, countPro
 
   const run = async (answers, notice) => {
     setAsking(null);
+    printWelcome();
     // "Try again" keeps the answers, so there is no need to print them again
     if (!isDeepStrictEqual(answers, lastAnswers.current)) {
       setPrinted((items) => [...items, { kind: 'answers', answers, notice }]);
@@ -141,8 +151,13 @@ export function App({ given, folderExists, generate, onResult, onReady, countPro
   return (
     <RainbowProvider>
       <History items={items} />
+      {printed.length === 0 && (
+        <Box marginY={1}>
+          <SnowingWelcome version={VERSION} remark={nightRemark(now)} moving={atFirstQuestion} blownRef={blown} onTooLow={printWelcome} />
+        </Box>
+      )}
       {!ending && asking && (
-        <Wizard key={asking.id} given={asking.given} initial={asking.initial} folderExists={folderExists} onDone={run} />
+        <Wizard key={asking.id} given={asking.given} initial={asking.initial} folderExists={folderExists} onMove={setAtFirstQuestion} onDone={run} />
       )}
       {!ending && !asking && !failed && <Running progress={progress} />}
       {!ending && failed && (

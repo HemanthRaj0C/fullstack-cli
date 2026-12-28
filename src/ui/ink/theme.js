@@ -41,6 +41,13 @@ export const glyphs = {
 /** The typing cursor. Swaps the colours itself, so it also shows with NO_COLOR. */
 export const cursor = (character) => `\x1b[7m${character}\x1b[27m`;
 
+/** The December snow drifts while the first question is open. */
+export const snow = {
+  intervalMs: 350,
+  /** The box and any question together must fit, or redrawing them makes a mess. */
+  minRows: 24,
+};
+
 export const spinner = {
   // Braille stays inside one cell; star shapes spill into the text in some fonts
   frames: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],

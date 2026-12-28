@@ -6,7 +6,7 @@ import { render } from 'ink-testing-library';
 import { App, History } from '../src/ui/ink/App.jsx';
 import { Coffee } from '../src/ui/ink/components/Coffee.jsx';
 import { Answers } from '../src/ui/ink/Wizard.jsx';
-import { isSnowing, nameRemark, nightRemark, spinnerVerb, thankYou } from '../src/ui/eggs.js';
+import { drift, isSnowing, nameRemark, nightRemark, spinnerVerb, thankYou } from '../src/ui/eggs.js';
 import { Running } from '../src/ui/ink/components/Running.jsx';
 import { spinner, text } from '../src/ui/ink/theme.js';
 import { runPlain } from '../src/ui/plain.js';
@@ -96,6 +96,13 @@ test('flakes are one column wide everywhere, and no wider than the box', () => {
     assert.match(row, /^[ *·]+$/);
     assert.ok(1 + row.length <= box, row);
   }
+});
+
+test('snow blows to the right, comes back in front, and never changes its width', () => {
+  assert.equal(drift('* ·  ', 0), '* ·  ');
+  assert.equal(drift('* ·  ', 1), ' * · ');
+  assert.equal(drift('* ·  ', 3), '·  * ');
+  assert.equal(drift('* ·  ', 5 * 1000 + 1), ' * · ');
 });
 
 test('a December night has both snow and the sleep line', () => {

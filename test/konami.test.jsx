@@ -17,10 +17,12 @@ const paint = (hex) => `38;2;${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2)
 const ONLY_RAINBOW = rainbow.filter((hex) => hex !== styles.accent.color).map(paint);
 const isRainbow = (frame) => ONLY_RAINBOW.filter((code) => frame.includes(code)).length >= 3;
 
+const NO_SNOW = new Date(2026, 5, 10, 12); // it moves, and these tests compare whole screens
+
 /** Start the app, send keys, and look at the last frame. */
 async function play(keys, { given = {}, generate = () => new Promise(() => {}) } = {}) {
   const received = [];
-  const app = render(<App given={given} folderExists={() => false}
+  const app = render(<App given={given} folderExists={() => false} now={NO_SNOW}
     generate={(answers, options) => { received.push(answers); return generate(answers, options); }} />);
   await wait(30);
   for (const key of keys) {
