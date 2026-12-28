@@ -4,6 +4,7 @@ import { Box, Static, useApp, useInput } from 'ink';
 import { createReporter } from '../../engine/reporter.js';
 import { VERSION } from '../../utils/meta.js';
 import { normalizeStackSelection } from '../../utils/stack.js';
+import { nightRemark } from '../eggs.js';
 import { initialProgress, updateProgress } from '../progress.js';
 import { Failure } from './components/Failure.jsx';
 import { Finish } from './components/Finish.jsx';
@@ -22,7 +23,7 @@ export function History({ items }) {
   return (
     <Static items={items} style={{ width: '100%' }}>
       {({ kind, ...item }, i) => {
-        if (kind === 'welcome') return <Box key={i} marginY={1}><Welcome version={VERSION} /></Box>;
+        if (kind === 'welcome') return <Box key={i} marginY={1}><Welcome version={VERSION} remark={nightRemark(item.now)} /></Box>;
         if (kind === 'answers') return <Box key={i} marginBottom={1}><Answers {...item} /></Box>;
         if (kind === 'finish') return <Finish key={i} {...item} />;
         if (kind === 'failure') return <Failure key={i} {...item} />;
@@ -42,10 +43,11 @@ export function History({ items }) {
  * @param {() => void} props.stopChildren - passes ctrl+c on to the programs we started
  * @param {(result: object) => void} [props.onResult] - see runUI() for the results
  * @param {(interrupt: () => void) => void} [props.onReady] - gets a function that does what ctrl+c does
+ * @param {Date} [props.now] - when the app was started
  */
-export function App({ given, folderExists, generate, stopChildren, onResult, onReady }) {
+export function App({ given, folderExists, generate, stopChildren, onResult, onReady, now = new Date() }) {
   const { exit } = useApp();
-  const [printed, setPrinted] = useState([{ kind: 'welcome' }]); // everything above this run's progress
+  const [printed, setPrinted] = useState([{ kind: 'welcome', now }]); // everything above this run's progress
   // The questions to ask now, or null while generating. id: a fresh Wizard each time.
   const [asking, setAsking] = useState({ id: 0, given });
   const [failed, setFailed] = useState(null); // { answers, error } while asking what to do

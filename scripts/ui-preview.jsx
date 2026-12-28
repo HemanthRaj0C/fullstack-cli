@@ -13,7 +13,7 @@ import { Select } from '../src/ui/ink/components/Select.jsx';
 import { TextInput } from '../src/ui/ink/components/TextInput.jsx';
 import { HintFooter } from '../src/ui/ink/components/HintFooter.jsx';
 import { spinner, styles } from '../src/ui/ink/theme.js';
-import { nameRemark } from '../src/ui/eggs.js';
+import { nameRemark, nightRemark } from '../src/ui/eggs.js';
 import { VERSION } from '../src/utils/meta.js';
 import { describeProjectNameError } from '../src/utils/projectName.js';
 import { getBackendChoices } from '../src/utils/stack.js';
@@ -50,6 +50,7 @@ const FINISHED = [
   </Section>,
   <Section title="easter eggs">
     {['hello-world', 'sudo'].map((name) => <AnsweredLine key={name} label="Project" value={name} remark={nameRemark(name)} />)}
+    <Box marginTop={1}><Welcome version={VERSION} remark={nightRemark(new Date(2026, 0, 1, 3))} /></Box>
   </Section>,
 ];
 

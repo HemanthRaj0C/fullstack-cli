@@ -105,6 +105,7 @@ export const text = {
       helloworld: 'How original. The world says hello back.',
       sudo: "Nice try. You're still not root.",
     },
+    night: 'Still up? The bugs will wait until morning. Go to sleep.',
   },
   /** What happened to the project folder after a run that did not finish. */
   cleanup: {

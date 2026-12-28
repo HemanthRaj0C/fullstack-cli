@@ -10,3 +10,9 @@ export function nameRemark(name = '') {
   const key = name.toLowerCase().replace(/[-_]/g, '');
   return Object.hasOwn(text.eggs.names, key) ? text.eggs.names[key] : null;
 }
+
+/** @param {Date} [now] @returns {string | null} a line for people still up between 2 and 5 am */
+export function nightRemark(now) {
+  const hour = now?.getHours();
+  return hour >= 2 && hour < 5 ? text.eggs.night : null;
+}
