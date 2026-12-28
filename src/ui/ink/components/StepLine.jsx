@@ -17,10 +17,16 @@ export function StepLine({ status, children, detail }) {
   const { glyph, style } = LOOK[status];
   return (
     <Row glyph={glyph} glyphStyle={style}>
-      <Box width={detail ? layout.labelWidth : undefined} flexShrink={0}>
-        <Text {...styles.text}>{children}</Text>
-      </Box>
-      {detail && <Words {...styles.muted}>{detail}</Words>}
+      {detail ? (
+        <>
+          <Box width={layout.labelWidth} flexShrink={0}>
+            <Text {...styles.text}>{children}</Text>
+          </Box>
+          <Words {...styles.muted}>{detail}</Words>
+        </>
+      ) : (
+        <Words {...styles.text}>{children}</Words>
+      )}
     </Row>
   );
 }

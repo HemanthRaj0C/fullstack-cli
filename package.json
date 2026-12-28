@@ -16,6 +16,7 @@
     "start": "npm run dev --silent --",
     "test": "node --import ./scripts/jsx.js --test \"test/**/*.test.{js,jsx}\"",
     "ui:preview": "node --import ./scripts/jsx.js scripts/ui-preview.jsx",
+    "dev:new": "node --import ./scripts/jsx.js scripts/dev-new.jsx",
     "prepack": "npm run build",
     "prepublishOnly": "npm test",
     "link": "npm run build && npm link"

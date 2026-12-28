@@ -62,6 +62,15 @@ export const spinner = {
 export const text = {
   name: 'fs-cli',
   tagline: 'Scaffolding so fast, it feels illegal.',
+  projectNamePlaceholder: 'my-fullstack-app',
+  nameChanged: (from, to) => `"${from}" can't be a folder name here, so it is now "${to}"`,
+  nameRejected: (name, reason) => `Can't use "${name}". ${reason}`,
+  overwrite: {
+    question: (name) => `The folder "${name}" already exists`,
+    no: 'No, use another name',
+    yes: 'Yes, replace everything in it',
+    answered: 'replace the existing one',
+  },
   hints: {
     move: '↑↓ to move',
     select: 'enter to select',

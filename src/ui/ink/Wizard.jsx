@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import { Box } from 'ink';
+import { AnsweredLine } from './components/AnsweredLine.jsx';
+import { Select } from './components/Select.jsx';
+import { StepLine } from './components/StepLine.jsx';
+import { TextInput } from './components/TextInput.jsx';
+import { text } from './theme.js';
+import { displayName } from '../../utils/meta.js';
+import { describeProjectNameError, prefillProjectName, resolveProjectNameInput } from '../../utils/projectName.js';
+import { QUESTIONS, nextQuestion, previousQuestion } from '../questions.js';
+
+/** Clean up a name from the command line. If that fails, ask, and say why. */
+function start({ given, folderExists }) {
+  let { projectName } = given;
+  let notice = null;
+  let typed = '';
+  if (projectName) {
+    const name = resolveProjectNameInput(projectName, { autoSanitize: true });
+    if (name.wasSanitized) notice = text.nameChanged(name.original, name.value);
+    if (!name.ok) {
+      notice = text.nameRejected(name.original, name.reason);
+      typed = prefillProjectName(projectName);
+    }
+    projectName = name.value;
+  }
+  const known = { ...given, projectName: projectName || undefined };
+  return { given: known, notice, ...nextQuestion(0, { projectName: typed }, { given: known, folderExists }) };
+}
+
+/**
+ * Asks everything needed to create a project. Answered questions become one line.
+ * @param {object} props
+ * @param {object} [props.given] - answers that are already known, e.g. from the command line
+ * @param {(name: string) => boolean} props.folderExists
+ * @param {(answers: object) => void} props.onDone
+ */
+export function Wizard({ given = {}, folderExists, onDone }) {
+  const [state, setState] = useState(() => start({ given, folderExists }));
+  const { index, answers, notice } = state;
+  const context = { given: state.given, folderExists };
+  const question = QUESTIONS[index];
+
+  useEffect(() => {
+    if (!question) onDone(answers);
+  }, [question]);
+
+  const answer = (value) => setState({
+    ...state,
+    ...nextQuestion(index + 1, { ...answers, [question.id]: value }, context),
+  });
+
+  // Also when the name came from the command line: it is now a typed one
+  const askForAnotherName = () => setState({
+    ...state,
+    given: { ...state.given, projectName: undefined },
+    index: 0,
+  });
+
+  const previous = question ? previousQuestion(index, answers, context) : -1;
+  const back = previous < 0 ? undefined : () => setState({ ...state, index: previous });
+
+  return (
+    <Box flexDirection="column">
+      {notice && <StepLine status="warning">{notice}</StepLine>}
+      {QUESTIONS.slice(0, index).map(({ id, short }) => {
+        if (id === 'overwrite') return answers.overwrite && <AnsweredLine key={id} label={short} value={text.overwrite.answered} />;
+        return <AnsweredLine key={id} label={short} value={displayName(answers[id])} />;
+      })}
+
+      {question?.id === 'projectName' && (
+        <TextInput
+          key="projectName"
+          label={question.label}
+          placeholder={text.projectNamePlaceholder}
+          initialValue={answers.projectName}
+          validate={describeProjectNameError}
+          onSubmit={(name) => answer(name.trim())}
+        />
+      )}
+      {question?.id === 'overwrite' && (
+        <Select
+          key="overwrite"
+          label={text.overwrite.question(answers.projectName)}
+          choices={[
+            { name: text.overwrite.no, value: false },
+            { name: text.overwrite.yes, value: true },
+          ]}
+          onSelect={(yes) => (yes ? answer(true) : askForAnotherName())}
+          onBack={back}
+        />
+      )}
+      {question?.choices && (
+        <Select
+          key={question.id}
+          label={question.label}
+          choices={question.choices(answers)}
+          initialValue={answers[question.id]}
+          onSelect={answer}
+          onBack={back}
+        />
+      )}
+    </Box>
+  );
+}
